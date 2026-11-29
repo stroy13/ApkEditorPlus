@@ -29,6 +29,9 @@
     #sidebar .icon { width: 30px; flex: none; color: #456986; }
     #sidebar .name { min-width: 0; overflow-wrap: anywhere; }
     #sidebar .empty { padding: 12px; }
+    #folder-status { padding: 10px; background: #fff0cf; color: #49310b; overflow-wrap: anywhere; }
+    #folder-status:empty { display: none; }
+    #folder-status a { color: #173a50; }
     #content { display: flex; flex-direction: column; flex: 1; min-width: 0; background: #fff; color: #172633; }
     #file-status { padding: 10px; overflow-wrap: anywhere; }
     #editor-host { position: relative; flex: 1; min-height: 0; }
@@ -50,7 +53,7 @@
     <button type="button" id="editor" onclick="showEditor()">Редактор / Editor</button>
   </header>
   <main>
-    <div id="sidebar">__FILE_NAV__</div>
+    <div id="sidebar"><div id="folder-status" role="status" aria-live="polite"></div>__FILE_NAV__</div>
     <section id="content" aria-label="Редактор / Editor">
       <div id="file-status" role="status">Выберите файл в списке. / Select a file from the list.</div>
       <div id="editor-host" hidden><div id="web-editor"></div></div>
@@ -58,12 +61,12 @@
       <div id="save-panel" hidden><button type="button" id="btn_save" disabled>Сохранить / Save</button></div>
     </section>
   </main>
-  <script src="/src-min-noconflict/ace.js"></script>
   <script>
     function showTree() { document.body.className = 'show-tree'; }
     function showEditor() { document.body.className = 'show-editor'; if (window.webEditor) window.webEditor.resize(); }
     var sidebar = document.getElementById('sidebar');
     var statusLine = document.getElementById('file-status');
+    var folderStatus = document.getElementById('folder-status');
     var editorHost = document.getElementById('editor-host');
     var preview = document.getElementById('preview');
     var savePanel = document.getElementById('save-panel');
@@ -75,6 +78,9 @@
     var settingText = false;
     var saving = false;
     var lastFolderRequest = 0;
+    var folderController = null;
+    var fileController = null;
+    var acePromise = null;
     var lastFileRequest = 0;
     window.addEventListener('beforeunload', function(event) {
       if (!dirty) return;
@@ -82,6 +88,63 @@
       event.returnValue = '';
     });
     function status(text) { statusLine.textContent = text; }
+    // Fetch can remain pending indefinitely when the server or connection disappears.
+    // Keep a timeout even on browsers without AbortController.
+    function requestWithTimeout(url, options, milliseconds) {
+      return new Promise(function(resolve, reject) {
+        var settled = false;
+        var timer = setTimeout(function() {
+          if (settled) return;
+          settled = true;
+          if (options.controller) options.controller.abort();
+          reject(new Error('Время ожидания истекло / Request timed out'));
+        }, milliseconds);
+        var fetchOptions = { credentials: 'same-origin', cache: 'no-store' };
+        if (options.controller) fetchOptions.signal = options.controller.signal;
+        fetch(url, fetchOptions).then(function(response) {
+          return response.text().then(function(text) {
+            if (!response.ok) throw new Error(text || 'HTTP ' + response.status);
+            return text;
+          });
+        }).then(function(value) {
+          if (settled) return;
+          settled = true; clearTimeout(timer); resolve(value);
+        }).catch(function(error) {
+          if (settled) return;
+          settled = true; clearTimeout(timer); reject(error);
+        });
+      });
+    }
+    // Folder navigation and its buttons must not wait for the editor library.
+    // Only request Ace when a text file is actually opened.
+    function ensureAce() {
+      if (window.ace) return Promise.resolve();
+      if (acePromise) return acePromise;
+      acePromise = new Promise(function(resolve, reject) {
+        var script = document.createElement('script');
+        var finished = false;
+        var timer = setTimeout(function() { fail('Время загрузки редактора истекло.'); }, 8000);
+        function fail(message) {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          script.remove();
+          acePromise = null;
+          reject(new Error(message));
+        }
+        script.src = '/src-min-noconflict/ace.js';
+        script.onload = function() {
+          if (finished) return;
+          if (!window.ace) { fail('Редактор не загрузился.'); return; }
+          finished = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        script.onerror = function() { fail('Не удалось загрузить редактор.'); };
+        document.head.appendChild(script);
+      });
+      return acePromise;
+    }
     function makeEditor() {
       if (window.webEditor) return window.webEditor;
       if (!window.ace) throw new Error('Не удалось загрузить редактор. / Editor unavailable.');
@@ -98,16 +161,15 @@
       if (saving) { status('Дождитесь завершения сохранения. / Wait for saving to finish.'); return; }
       if (dirty && !window.confirm('Есть несохранённые изменения. Открыть другой файл? / Discard unsaved changes?')) return;
       var sequence = ++lastFileRequest;
+      if (fileController) fileController.abort();
+      fileController = window.AbortController ? new AbortController() : null;
       var originalRevision = revision;
       var originalPath = currentPath;
-      var fallback = link.href;
       showEditor();
       status('Открываем файл… / Opening file…');
-      fetch(link.getAttribute('data-file-url'), { credentials: 'same-origin', cache: 'no-store' })
-        .then(function(response) {
-          if (!response.ok) return response.text().then(function(message) { throw new Error(message || 'Cannot open file'); });
-          return response.json();
-        }).then(function(data) {
+      requestWithTimeout(link.getAttribute('data-file-url'), { controller: fileController }, 15000)
+        .then(function(text) { return JSON.parse(text); })
+        .then(function(data) {
           if (sequence !== lastFileRequest) return;
           if (revision !== originalRevision || currentPath !== originalPath) {
             status('Текст изменился во время загрузки. Новые изменения сохранены в редакторе.');
@@ -116,18 +178,25 @@
           if (!data || typeof data.path !== 'string') throw new Error('Invalid file response');
           if (data.kind === 'text') {
             if (typeof data.content !== 'string' || typeof data.mode !== 'string') throw new Error('Invalid text response');
-            var editor = makeEditor();
-            settingText = true;
-            try { editor.session.setValue(data.content); } finally { settingText = false; }
-            editor.session.setMode('ace/mode/' + data.mode);
-            currentPath = data.path;
-            dirty = false;
-            preview.hidden = true;
-            editorHost.hidden = false;
-            savePanel.hidden = false;
-            saveButton.disabled = true;
-            status(data.path);
-            editor.resize();
+            return ensureAce().then(function() {
+              if (sequence !== lastFileRequest) return;
+              if (revision !== originalRevision || currentPath !== originalPath) {
+                status('Текст изменился во время загрузки. Новые изменения сохранены в редакторе.');
+                return;
+              }
+              var editor = makeEditor();
+              settingText = true;
+              try { editor.session.setValue(data.content); } finally { settingText = false; }
+              editor.session.setMode('ace/mode/' + data.mode);
+              currentPath = data.path;
+              dirty = false;
+              preview.hidden = true;
+              editorHost.hidden = false;
+              savePanel.hidden = false;
+              saveButton.disabled = true;
+              status(data.path);
+              editor.resize();
+            });
           } else if (data.kind === 'image' || data.kind === 'unsupported') {
             currentPath = null;
             dirty = false;
@@ -141,12 +210,12 @@
           if (sequence !== lastFileRequest) return;
           status('Не удалось открыть файл: ' + (error.message || 'ошибка') + '. Файлы доступны через кнопку «Файлы».');
           // Leave the existing editor and unsaved text untouched on failure.
-          if (!window.ace && !currentPath) status('Не удалось загрузить редактор. Откройте файл отдельно: ' + fallback);
         });
     }
     saveButton.addEventListener('click', function() {
       if (!currentPath || !window.webEditor || !dirty || saving) return;
       ++lastFileRequest; // A pending open must not replace the document being saved.
+      if (fileController) fileController.abort();
       var path = currentPath;
       var text = window.webEditor.session.getValue();
       var body;
@@ -176,21 +245,28 @@
       if (!window.DOMParser) return;
       event.preventDefault();
       var sequence = ++lastFolderRequest;
+      if (folderController) folderController.abort();
+      folderController = window.AbortController ? new AbortController() : null;
       var destination = link.href;
-      fetch(link.getAttribute('data-tree-url'), { credentials: 'same-origin', cache: 'no-store' })
-        .then(function(response) {
-          if (!response.ok) throw new Error('Cannot load folder');
-          return response.text();
-        }).then(function(html) {
+      folderStatus.textContent = 'Открываем папку… / Opening folder…';
+      requestWithTimeout(link.getAttribute('data-tree-url'), { controller: folderController }, 8000)
+        .then(function(html) {
           if (sequence !== lastFolderRequest) return;
           var nav = new DOMParser().parseFromString(html, 'text/html').querySelector('nav');
           var previous = sidebar.querySelector('nav');
           if (!nav || !previous) throw new Error('Invalid folder response');
           sidebar.replaceChild(document.importNode(nav, true), previous);
+          folderStatus.textContent = '';
           try { history.replaceState(null, '', destination); } catch (ignored) {}
           sidebar.scrollTop = 0;
-        }).catch(function() {
-          if (sequence === lastFolderRequest) window.location.href = destination;
+        }).catch(function(error) {
+          if (sequence !== lastFolderRequest) return;
+          folderStatus.textContent = 'Не удалось открыть папку: ' + (error.message || 'ошибка сети')
+            + '. Проверьте, работает ли веб-сервер, и попробуйте ещё раз. ';
+          var fallback = document.createElement('a');
+          fallback.href = destination;
+          fallback.textContent = 'Открыть обычным переходом';
+          folderStatus.appendChild(fallback);
         });
     });
   </script>

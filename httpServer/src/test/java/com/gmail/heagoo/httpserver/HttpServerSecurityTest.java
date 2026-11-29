@@ -223,6 +223,9 @@ public class HttpServerSecurityTest {
         assertTrue(index.contains("showEditor()"));
         assertTrue(index.contains("data-tree-url"));
         assertTrue(index.contains("id=\"sidebar\""));
+        assertTrue(index.contains("id=\"folder-status\""));
+        assertTrue(index.contains("function ensureAce()"));
+        assertFalse(index.contains("<script src=\"/src-min-noconflict/ace.js\""));
         assertFalse(index.contains("<iframe"));
         String tree = body(request("/filetree.htm", "GET", cookie));
         assertTrue(index.contains("min-height: 48px"));

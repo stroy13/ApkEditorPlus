@@ -85,23 +85,73 @@ async function main() {
       console.log((mobile ? 'Mobile' : 'Desktop') + ': automatic sign-in, navigation, edit and save OK');
       await context.close();
     }
-    // If fragment fetch fails, native top-level links still show the folder
-    // rather than leaving a blank frame.
+    // Navigation and mobile controls must not depend on loading Ace. If the
+    // editor library fails, the user can return to files and retry.
+    const noAce = await browser.newContext({ viewport: { width: 393, height: 850 }, isMobile: true, hasTouch: true });
+    const noAcePage = await noAce.newPage();
+    let aceRequests = 0;
+    await noAcePage.route('**/src-min-noconflict/ace.js', route => { aceRequests++; return route.abort(); });
+    await noAcePage.goto(url);
+    const noAceTree = noAcePage.locator('#sidebar');
+    await noAceTree.getByText(dirName, { exact: true }).tap();
+    await noAceTree.getByText('empty-folder', { exact: true }).tap();
+    await noAceTree.getByText('Папка пуста / Empty folder', { exact: true }).waitFor();
+    await noAcePage.getByRole('button', { name: 'Редактор / Editor' }).tap();
+    assert(await noAcePage.locator('#file-status').isVisible());
+    await noAcePage.getByRole('button', { name: 'Файлы / Files' }).tap();
+    await noAceTree.getByText('Назад / Up', { exact: true }).tap();
+    await noAceTree.getByText(fileName, { exact: true }).waitFor();
+    assert.equal(aceRequests, 0);
+    await noAceTree.getByText(fileName, { exact: true }).tap();
+    await noAcePage.locator('#file-status').getByText(/Не удалось загрузить редактор/).waitFor();
+    assert.equal(aceRequests, 1);
+    await noAcePage.getByRole('button', { name: 'Файлы / Files' }).tap();
+    await noAcePage.unroute('**/src-min-noconflict/ace.js');
+    await noAceTree.getByText(fileName, { exact: true }).tap();
+    await noAcePage.locator('.ace_content').waitFor();
+    await noAcePage.locator('#file-status').getByText(relativePath, { exact: true }).waitFor();
+    await noAce.close();
+    console.log('Folders and controls work without Ace; editor load can be retried OK');
+
+    // A failing fragment request explains the error without destroying edits;
+    // the native link is available explicitly instead of forcing navigation.
     const fallback = await browser.newContext();
     const fallbackPage = await fallback.newPage();
-    await fallbackPage.route('**/filetree.htm*', route => route.abort());
     await fallbackPage.goto(url);
     const fallbackTree = fallbackPage.locator('#sidebar');
     await fallbackTree.getByText(dirName, { exact: true }).click();
-    await fallbackTree.getByText('empty-folder', { exact: true }).waitFor();
-    assert(fallbackPage.url().includes('?node='));
+    await fallbackTree.getByText(fileName, { exact: true }).click();
+    await fallbackPage.locator('.ace_content').waitFor();
+    await fallbackPage.evaluate(() => webEditor.session.setValue('# несохранённые изменения'));
+    await fallbackPage.route('**/filetree.htm*', route => route.abort());
+    await fallbackTree.getByText('empty-folder', { exact: true }).click();
+    await fallbackTree.locator('#folder-status').getByText(/Не удалось открыть папку/).waitFor();
+    assert.equal(await fallbackPage.evaluate(() => webEditor.session.getValue()), '# несохранённые изменения');
+    assert(await fallbackTree.getByText('empty-folder', { exact: true }).isVisible());
+    assert(await fallbackTree.getByRole('link', { name: 'Открыть обычным переходом' }).isVisible());
+    await fallbackPage.unroute('**/filetree.htm*');
     await fallbackTree.getByText('empty-folder', { exact: true }).click();
     await fallbackTree.getByText('Папка пуста / Empty folder', { exact: true }).waitFor();
-    await fallbackTree.getByText('Назад / Up', { exact: true }).click();
-    await fallbackTree.getByText(fileName, { exact: true }).waitFor();
-    assert(await fallbackTree.locator('nav').isVisible());
-    console.log('Folder navigation with blocked fragment requests OK');
+    assert.equal(await fallbackTree.locator('#folder-status').innerText(), '');
+    assert.equal(await fallbackPage.evaluate(() => webEditor.session.getValue()), '# несохранённые изменения');
+    console.log('Folder request failure, retry and preservation of edits OK');
     await fallback.close();
+
+    // A request which never completes must time out and leave the UI responsive.
+    const stalled = await browser.newContext();
+    const stalledPage = await stalled.newPage();
+    await stalledPage.goto(url);
+    let releaseStalled;
+    const heldFolder = new Promise(resolve => { releaseStalled = resolve; });
+    await stalledPage.route('**/filetree.htm*', async route => { await heldFolder; await route.abort().catch(() => {}); });
+    const stalledTree = stalledPage.locator('#sidebar');
+    await stalledTree.getByText(dirName, { exact: true }).click();
+    await stalledTree.locator('#folder-status').getByText(/Открываем папку/).waitFor();
+    await stalledTree.locator('#folder-status').getByText(/Время ожидания истекло/).waitFor({ timeout: 12000 });
+    assert(await stalledTree.getByText(dirName, { exact: true }).isVisible());
+    releaseStalled();
+    await stalled.close();
+    console.log('Stalled folder request times out and retains navigation OK');
 
     // Block an individual file request; an existing dirty document stays intact.
     const failure = await browser.newContext();
