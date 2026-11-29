@@ -235,6 +235,18 @@ public class HttpServerSecurityTest {
         assertTrue(unsupported.contains("нельзя открыть как текст"));
     }
 
+    @Test public void dialogOpensBrowserOnlyAfterButtonPress() throws Exception {
+        File sourceFile = new File("httpServer/src/main/java/com/gmail/heagoo/httpserver/HttpServiceManager.java");
+        if (!sourceFile.isFile()) sourceFile = new File("src/main/java/com/gmail/heagoo/httpserver/HttpServiceManager.java");
+        String source = new String(Files.readAllBytes(sourceFile.toPath()), StandardCharsets.UTF_8);
+        int start = source.indexOf("private void showDialog(");
+        int end = source.indexOf("private void openInBrowser(", start);
+        assertTrue(start >= 0 && end > start);
+        String dialog = source.substring(start, end);
+        assertTrue(dialog.contains(".setPositiveButton(R.string.web_server_open_local, (dialog, which) -> openInBrowser(activity, strURL))"));
+        assertEquals(dialog.indexOf("openInBrowser("), dialog.lastIndexOf("openInBrowser("));
+    }
+
     @Test public void fileBrowserEscapesNamesAndKeepsNavigationInsideProject() throws Exception {
         String dirName = "__ENTRIES__ & <folder>";
         File dir = new File(project, dirName);
@@ -248,6 +260,11 @@ public class HttpServerSecurityTest {
         assertTrue(nested.contains("__ENTRIES__ &amp; &lt;folder&gt;"));
         assertTrue(nested.contains("/readFile?path=" + enc(dirName + "/" + fileName)));
         assertTrue(nested.contains("__LOCATION__ &amp; &quot;test&quot;.txt"));
+        assertTrue(nested.contains("target=\"_top\" href=\"/\""));
+        String index = body(request("/?node=" + enc(dirName), "GET", cookie));
+        assertTrue(index.contains("src=\"/filetree.htm?node=" + enc(dirName) + "\""));
+        assertFalse(index.contains("__BROWSER_URL__"));
+        assertEquals(404, status(request("/?node=" + enc("../"), "GET", cookie)));
         assertFalse(nested.contains("<folder>"));
         assertEquals(404, status(request("/filetree.htm?node=" + enc("../"), "GET", cookie)));
     }

@@ -51,11 +51,18 @@ var editor = ace.edit("editor");
 editor.setFontSize("16px");
 editor.setTheme("ace/theme/dreamweaver");
 editor.session.setMode("ace/mode/__MODE__");
+var hasUnsavedChanges = false;
+window.addEventListener('beforeunload', function(event) {
+    if (!hasUnsavedChanges) return;
+    event.preventDefault();
+    event.returnValue = '';
+});
 editor.session.on('change', function() {
     codeChanged();
 });
 
 function codeChanged() {
+    hasUnsavedChanges = true;
     $('#btn_save').removeAttr("disabled");
 }
 function save()
@@ -69,6 +76,7 @@ function save()
           data: {'content' : content, 'path' : path},
           success: function(result)
           {
+            hasUnsavedChanges = false;
             window.location.href = location.href;
           },
           error: function(result)

@@ -166,6 +166,9 @@ public class HttpServer extends NanoHTTPD {
                 }
 
                 File file = new File(filePath);
+                if ("/".equals(uri) && file.isFile()) {
+                    return showIndex(file, parms);
+                }
                 if ("/filetree.htm".equals(uri) && file.isFile()) {
                     return browseFiles(file, parms);
                 }
@@ -472,6 +475,21 @@ public class HttpServer extends NanoHTTPD {
         return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/html", "Not Found!");
     }
 
+    private Response showIndex(File template, Map<String, String> params) throws IOException {
+        String node = params.get("node");
+        if (node == null) node = "";
+        try {
+            if (!resolveProjectFile(node).isDirectory()) return notFound();
+        } catch (IOException e) {
+            return notFound();
+        }
+        String treeUrl = node.isEmpty() ? "/filetree.htm" : "/filetree.htm?node=" + urlEncode(node);
+        String source = new String(Files.readAllBytes(template.toPath()), StandardCharsets.UTF_8);
+        if (!source.contains("__BROWSER_URL__")) return reject(Response.Status.INTERNAL_ERROR, "Invalid browser template");
+        return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8",
+                source.replace("__BROWSER_URL__", escapeHtml(treeUrl)));
+    }
+
     /** Native links work for touch and keyboard, independently of tree-widget JavaScript. */
     private Response browseFiles(File template, Map<String, String> params) throws IOException {
         String node = params.get("node");
@@ -491,8 +509,11 @@ public class HttpServer extends NanoHTTPD {
         if (!node.isEmpty()) {
             int slash = node.lastIndexOf('/');
             String parent = slash < 0 ? "" : node.substring(0, slash);
-            entries.append("<a class=\"entry\" href=\"/filetree.htm?node=")
-                    .append(escapeHtml(urlEncode(parent)))
+            // Navigate the top-level page rather than relying on frame-local
+            // navigation when returning to the parent folder.
+            String parentUrl = parent.isEmpty() ? "/" : "/?node=" + urlEncode(parent);
+            entries.append("<a class=\"entry\" target=\"_top\" href=\"")
+                    .append(escapeHtml(parentUrl))
                     .append("\"><span class=\"icon\">←</span><span class=\"name\">Назад / Up</span></a>");
         }
         for (File child : sorted) {

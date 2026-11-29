@@ -48,6 +48,16 @@ async function main() {
       const editorFrame = page.frames().find(frame => frame.url().includes('/readFile?'));
       const text = '.class public Lexample/Test;\n# сохранено ' + (mobile ? 'mobile' : 'desktop') + '\n';
       await editorFrame.evaluate(value => editor.session.setValue(value), text);
+      if (mobile) {
+        await activate(page.getByRole('button', { name: 'Файлы / Files' }));
+        let warning = false;
+        page.once('dialog', async dialog => { warning = dialog.type() === 'beforeunload'; await dialog.dismiss(); });
+        await activate(tree.getByText('Назад / Up', { exact: true }));
+        await page.waitForTimeout(200);
+        assert(warning, 'Unsaved edits must be confirmed before leaving');
+        await activate(page.getByRole('button', { name: 'Редактор / Editor' }));
+        assert.equal(await editorFrame.evaluate(() => editor.session.getValue()), text);
+      }
       const saving = page.waitForResponse(response => response.url() === root + '/saveFile' && response.request().method() === 'POST');
       await activate(editor.locator('#btn_save'));
       assert.equal((await saving).status(), 200);

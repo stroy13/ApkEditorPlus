@@ -53,7 +53,7 @@ public class HttpServiceManager {
             InputStream input = null;
             OutputStream output = null;
             // A new directory ensures upgraded installations do not keep the old web UI.
-            File httpDir = new File(activity.getFilesDir(), "http_server_mobile_v2");
+            File httpDir = new File(activity.getFilesDir(), "http_server_mobile_v3");
             File ready = new File(httpDir, ".ready");
             if (!ready.isFile()) {
                 try {
@@ -150,9 +150,6 @@ public class HttpServiceManager {
                 })
                 .setNegativeButton(R.string.web_server_stop, (dialog, which) -> stopWebService(activity))
                 .show();
-        // Open the exact private URL, not just the host and port. The dialog
-        // remains available when the user returns, including copy and stop.
-        if (strURL != null) openInBrowser(activity, strURL);
     }
 
     private void openInBrowser(Activity activity, String url) {
