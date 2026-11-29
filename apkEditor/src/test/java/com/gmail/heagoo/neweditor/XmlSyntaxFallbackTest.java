@@ -1,7 +1,6 @@
 package com.gmail.heagoo.neweditor;
 
 import static org.junit.Assert.*;
-import java.util.List;
 import org.junit.Test;
 
 public class XmlSyntaxFallbackTest {
@@ -25,7 +24,9 @@ public class XmlSyntaxFallbackTest {
         assertSpan(snapshot, 0, line, "string", Token.MARKUP);
         assertSpan(snapshot, 0, line, "name", Token.LABEL);
         assertSpan(snapshot, 0, line, "\"telegram_group\"", Token.LITERAL1);
+        assertSpan(snapshot, 0, line, "Hello ", Token.LITERAL1);
         assertSpan(snapshot, 0, line, "&amp;", Token.LITERAL2);
+        assertSpan(snapshot, 0, line, " world", Token.LITERAL1);
     }
 
     @Test public void multilineCommentsAndAttributesMaintainState() {
@@ -38,6 +39,35 @@ public class XmlSyntaxFallbackTest {
         assertSpan(snapshot, 2, text, "\"multi", Token.LITERAL1);
         assertSpan(snapshot, 3, text, "line\"", Token.LITERAL1);
         assertTrue(snapshot.lines.get(4).spans.isEmpty());
+    }
+
+    @Test public void androidStringValuesAndContinuationRowsAreColored() {
+        String first = "<string name=\"uploads_agreement\">1. Khi sử dụng dịch vụ";
+        String continuation = "2. Khi sử dụng Dịch vụ, Người dùng cam kết";
+        String last = "pháp lý khác của cư dân sử dụng Nội dung này.</string>";
+        assertSpan(parse(first), 0, first, "1. Khi sử dụng dịch vụ", Token.LITERAL1);
+        assertSpan(parse(continuation), 0, continuation, continuation, Token.LITERAL1);
+        assertSpan(parse(last), 0, last, "pháp lý khác của cư dân sử dụng Nội dung này.", Token.LITERAL1);
+        assertSpan(parse(last), 0, last, "string", Token.MARKUP);
+    }
+
+    @Test public void formattedValuesHaveSeparateSpansWithoutLosingPlainText() {
+        String line = "<string name=\"x\">Hello %1$s, %02d%% &amp; \\n end 100% &bad</string>";
+        SyntaxSnapshot snapshot = parse(line);
+        assertSpan(snapshot, 0, line, "Hello ", Token.LITERAL1);
+        assertSpan(snapshot, 0, line, "%1$s", Token.LITERAL2);
+        assertSpan(snapshot, 0, line, "%02d", Token.LITERAL2);
+        assertSpan(snapshot, 0, line, "%%", Token.LITERAL2);
+        assertSpan(snapshot, 0, line, "&amp;", Token.LITERAL2);
+        assertSpan(snapshot, 0, line, "\\n", Token.LITERAL2);
+        assertSpan(snapshot, 0, line, " end 100% &bad", Token.LITERAL1);
+    }
+
+    @Test public void indentationDoesNotCreateValueSpans() {
+        SyntaxSnapshot snapshot = parse("   <tag>  </tag>  ");
+        for (SyntaxSnapshot.Span span : snapshot.lines.get(0).spans) {
+            assertNotEquals(Token.LITERAL1, span.color);
+        }
     }
 
     @Test public void longLinesAreBoundedAndCancellationIsRespected() {

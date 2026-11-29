@@ -67,13 +67,23 @@ final class XmlSyntaxFallback {
                         expectTag = false;
                     } else if (inTag && (ch == '/' || ch == '=' || ch == '?' || ch == '!')) {
                         add(spans, i, ++i, Token.MARKUP, colors);
-                    } else if (!inTag && ch == '&') {
-                        int close = findChar(text, ';', i + 1, Math.min(end, i + 64));
-                        if (close >= 0 && close < end && close - i < 64) {
-                            add(spans, i, close + 1, Token.LITERAL2, colors);
-                            i = close + 1;
+                    } else if (!inTag) {
+                        // Text between elements is a value too. Parsing each
+                        // visible row independently also colors continuation
+                        // rows of multi-line Android string resources.
+                        int specialEnd = valueSpecialEnd(text, i, end);
+                        if (specialEnd > i) {
+                            add(spans, i, specialEnd, Token.LITERAL2, colors);
+                            i = specialEnd;
                         } else {
-                            i++;
+                            int begin = i++;
+                            boolean hasText = !Character.isWhitespace(ch);
+                            while (i < end && text.charAt(i) != '<'
+                                    && valueSpecialEnd(text, i, end) == i) {
+                                hasText |= !Character.isWhitespace(text.charAt(i));
+                                i++;
+                            }
+                            if (hasText) add(spans, begin, i, Token.LITERAL1, colors);
                         }
                     } else {
                         i++;
@@ -87,6 +97,49 @@ final class XmlSyntaxFallback {
             start = newline + 1;
         }
         return SyntaxSnapshot.create(lines, text.length());
+    }
+
+    // Entities, Android string escapes and printf-style substitutions stand
+    // out from the surrounding value. Invalid/incomplete sequences remain text.
+    private static int valueSpecialEnd(String text, int start, int end) {
+        char ch = text.charAt(start);
+        int limit = Math.min(end, start + 64);
+        if (ch == '&') {
+            int i = start + 1;
+            while (i < limit && (nameChar(text.charAt(i)) || text.charAt(i) == '#')) i++;
+            return i > start + 1 && i < limit && text.charAt(i) == ';' ? i + 1 : start;
+        }
+        if (ch == '\\' && start + 1 < end) {
+            char escaped = text.charAt(start + 1);
+            if ("nt@?\\\"'".indexOf(escaped) >= 0) return start + 2;
+            if (escaped == 'u' && start + 6 <= end) {
+                for (int i = start + 2; i < start + 6; i++) {
+                    if (Character.digit(text.charAt(i), 16) < 0) return start;
+                }
+                return start + 6;
+            }
+            return start;
+        }
+        if (ch != '%' || start + 1 >= end) return start;
+        int i = start + 1;
+        if (text.charAt(i) == '%' || text.charAt(i) == 'n') return i + 1;
+        int digits = i;
+        while (i < limit && Character.isDigit(text.charAt(i))) i++;
+        if (i < limit && i > digits && text.charAt(i) == '$') i++;
+        else i = digits;
+        while (i < limit && "-#+ 0,(<".indexOf(text.charAt(i)) >= 0) i++;
+        while (i < limit && Character.isDigit(text.charAt(i))) i++;
+        if (i < limit && text.charAt(i) == '.') {
+            i++;
+            int precision = i;
+            while (i < limit && Character.isDigit(text.charAt(i))) i++;
+            if (precision == i) return start;
+        }
+        if (i < limit && (text.charAt(i) == 't' || text.charAt(i) == 'T')) {
+            i++;
+            return i < limit && Character.isLetter(text.charAt(i)) ? i + 1 : start;
+        }
+        return i < limit && "bBhHsScCdoxXeEfgGaA".indexOf(text.charAt(i)) >= 0 ? i + 1 : start;
     }
 
     private static int findChar(String text, char target, int start, int end) {
