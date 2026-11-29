@@ -13,6 +13,24 @@ import org.junit.rules.TemporaryFolder;
 public class FileComparatorTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
 
+    private static final class CountingFile extends File {
+        final boolean directory;
+        int checks;
+        CountingFile(String name, boolean directory) { super(name); this.directory = directory; }
+        @Override public boolean isDirectory() { checks++; return directory; }
+    }
+
+    @Test public void looksUpEachEntryTypeOnlyOncePerListing() {
+        List<CountingFile> files = new ArrayList<>();
+        for (int i = 99; i >= 0; i--) files.add(new CountingFile("item" + i, (i % 3) == 0));
+        FileComparator order = new FileComparator();
+        files.sort(order);
+        for (CountingFile file : files) {
+            order.isDirectory(file); // Rendering uses the same cached information.
+            assertEquals(file.getName(), 1, file.checks);
+        }
+    }
+
     @Test
     public void directoriesFirstThenNaturalFileNames() throws Exception {
         File dir = folder.newFolder("dir");

@@ -1169,7 +1169,6 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         this.stringList = (ListView) findViewById(R.id.string_list);
         this.resourceLayout = (LinearLayout) findViewById(R.id.resource_layout);
         this.resourceList = (ListView) findViewById(R.id.resource_list);
-        findViewById(R.id.menu_search_res).setOnClickListener(this);
         this.resSearchLayout = findViewById(R.id.res_search_layout);
         this.resMenuLayout = findViewById(R.id.res_menu_layout);
         this.resNaviScrollView = (HorizontalScrollView) findViewById(R.id.res_navi_scrollView);
@@ -1313,8 +1312,6 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
     }
 
     private void setupMfSearch() {
-        Button btn = (Button) findViewById(R.id.btn_search_mf);
-        btn.setOnClickListener(this);
         EditText stringKeyword = (EditText) findViewById(R.id.keyword_edit);
         stringKeyword.addTextChangedListener(new TextWatcher() {
             @Override
@@ -1356,6 +1353,20 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
                     ApkInfoActivity.this.searchManifestKeyword(keyword, false, false);
                 }
             }
+        });
+        // Without a separate button, the keyboard action still advances to
+        // the next manifest match and records the explicit search in history.
+        manifestKeyword.setSingleLine(true);
+        manifestKeyword.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        manifestKeyword.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return false;
+            String keyword = view.getText().toString().trim();
+            if (!keyword.isEmpty()) {
+                mfKeywordAdapter.addInputHistory(keyword);
+                searchManifestKeyword(keyword, true, true);
+                manifestKeyword.requestFocus();
+            }
+            return true;
         });
         EditText resourceKeyword = (EditText) findViewById(R.id.et_res_keyword);
         resourceKeyword.addTextChangedListener(new TextWatcher() {
@@ -1418,43 +1429,6 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
             Toast.makeText((Context) this, R.string.wait_for_decoding, 0).show();
             return;
         }
-        if (id == R.id.search_button) {
-            EditText keywordEt = (EditText) findViewById(R.id.keyword_edit);
-            String keyword = keywordEt.getText().toString().trim();
-            if (!keyword.equals("")) {
-                searchStringByKeyword(keyword);
-                this.strKeywordAdapter.addInputHistory(keyword);
-            } else {
-                updateStringList();
-            }
-            InputMethodManager inputMethodManager = (InputMethodManager) getSystemService("input_method");
-            View focus = getCurrentFocus();
-            if (focus != null) {
-                inputMethodManager.hideSoftInputFromWindow(focus.getWindowToken(), 2);
-            }
-            return;
-        }
-        if (id == R.id.btn_search_mf) {
-            EditText et = (EditText) findViewById(R.id.mf_keyword);
-            String keyword2 = et.getText().toString().trim();
-            if (keyword2.equals("")) {
-                Toast.makeText((Context) this, R.string.empty_input_tip, 0).show();
-                return;
-            }
-            this.mfKeywordAdapter.addInputHistory(keyword2);
-            searchManifestKeyword(keyword2, true, true);
-            return;
-        }
-        if (id == R.id.menu_search_res) {
-            EditText et2 = (EditText) findViewById(R.id.et_res_keyword);
-            String keyword3 = et2.getText().toString().trim();
-            if (keyword3.equals("")) {
-                Toast.makeText((Context) this, R.string.empty_input_tip, 0).show();
-                return;
-            }
-            startResourceSearch(keyword3, true);
-            return;
-        }
         if (id == R.id.imageview_dex2smali) {
             boolean showed = PreferenceUtil.getBoolean(this, "smali_license_showed", false);
             if (!showed) {
@@ -1486,6 +1460,12 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         } else if (id == R.id.translate) {
             startNewTranslation();
         }
+    }
+
+    protected void refreshResourceSearchOptions() {
+        EditText input = findViewById(R.id.et_res_keyword);
+        String keyword = input.getText().toString().trim();
+        if (!keyword.isEmpty()) startResourceSearch(keyword, false);
     }
 
     private void startResourceSearch(String keyword, boolean saveHistory) {
@@ -3023,7 +3003,7 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         }
         showStringList();
         setupClickListener();
-        Toast.makeText((Context) this, R.string.lab_strings_preview, 1).show();
+        Toast.makeText((Context) this, R.string.lab_strings_preview, Toast.LENGTH_LONG).show();
     }
 
     @Override // com.gmail.heagoo.apkeditor.ApkParseConsumer
@@ -3434,8 +3414,6 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         initAddLanguageBtn();
         initTranslateBtn();
         initSpinner();
-        Button searchBtn = (Button) findViewById(R.id.search_button);
-        searchBtn.setOnClickListener(this);
         this.stringParsed = true;
         Log.i("StringTab", "showStringList after spinner; " + describeStringIndex());
         persistStringIndexDiagnostics("showStringList");

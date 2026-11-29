@@ -241,13 +241,6 @@
                         android:hint="@string/pls_input_keyword"
                         android:maxLines="5" />
 
-                    <Button
-                        android:id="@+id/search_button"
-                        android:layout_width="wrap_content"
-                        android:layout_height="40dip"
-                        android:layout_marginLeft="4dip"
-                        android:layout_marginRight="4dip"
-                        android:text="@string/search" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -536,19 +529,6 @@
                                 android:src="@drawable/searchtxt_checked" android:tint="?labText" />
                         </RelativeLayout>
 
-                        <RelativeLayout
-                            android:id="@+id/menu_search_res"
-                            android:layout_width="48dip"
-                            android:layout_height="match_parent"
-                            android:layout_marginRight="4dip"
-                            android:background="@drawable/selector_menu_light">
-
-                            <ImageView
-                                android:layout_width="32dip"
-                                android:layout_height="32dip"
-                                android:layout_centerInParent="true"
-                                android:src="@drawable/ic_search_big" />
-                        </RelativeLayout>
                     </LinearLayout>
                 </FrameLayout>
             </LinearLayout>
@@ -630,13 +610,6 @@
                             android:hint="@string/pls_input_keyword"
                             android:maxLines="5" />
 
-                        <Button
-                            android:id="@+id/btn_search_mf"
-                            android:layout_width="wrap_content"
-                            android:layout_height="40dip"
-                            android:layout_marginLeft="4dip"
-                            android:layout_marginRight="4dip"
-                            android:text="@string/search" />
                     </LinearLayout>
                 </FrameLayout>
             </LinearLayout>

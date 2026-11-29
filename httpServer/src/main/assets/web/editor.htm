@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <title>Editor</title>
+  <script src="jquery.min.js"></script>
+  <style type="text/css" media="screen">
+    * { box-sizing: border-box; }
+    body { overflow: hidden; margin: 0; background: #1d1f21; color: #e8eef5; font: 15px system-ui, sans-serif; }
+    #back { position: absolute; top: 0; left: 0; right: 0; height: 52px; padding: 15px;
+        color: #c5e4fa; background: #17212d; border-bottom: 1px solid #293847; text-decoration: none; }
+    #back:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid #88c8ff; outline-offset: -2px; }
+    #editor {
+        margin: 0;
+        position: absolute;
+        top: 52px;
+        bottom: 52px;
+        left: 0;
+        right: 0;
+    }
+    #pannel {
+        background-color: #17212d;
+        border-top: 1px solid #293847;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 8px;
+        margin: 0;
+        position: absolute;
+        bottom: 0;
+        height: 52px;
+        left: 0;
+        right: 0;
+    }
+    #btn_save {
+        margin-left: auto;
+        min-height: 42px;
+        min-width: 145px;
+        font-size: 15px;
+        font-weight: 600;
+        border: 1px solid #5bb5ee;
+        border-radius: 9px;
+        background: #3999d5;
+        color: #081b2a;
+    }
+    #btn_save:disabled { border-color: #354757; background: #263746; color: #93a5b3; }
+    .font-control { min-width: 42px; min-height: 42px; font-size: 16px;
+        border: 1px solid #3b5061; border-radius: 9px; background: #243443; color: #e2edf5; }
+    #font-size { min-width: 40px; text-align: center; font-size: 12px; color: #b8c8d4; }
+
+  </style>
+</head>
+<body>
+
+<a id="back" href="__BACK__">← Файлы / Files</a>
+<pre id="editor">__CONTENT__</pre>
+
+<script src="src-min-noconflict/ace.js" type="text/javascript" charset="utf-8"></script>
+<script>
+var editor = ace.edit("editor");
+var fontSize = 16;
+try {
+    var stored = Number(localStorage.getItem('apkeditor-font-size'));
+    if (Number.isInteger(stored) && stored >= 8 && stored <= 32) fontSize = stored;
+} catch (ignored) {}
+function updateFontSize() {
+    editor.setFontSize(fontSize + 'px');
+    editor.resize();
+    document.getElementById('font-size').textContent = fontSize + ' px';
+    document.getElementById('font-smaller').disabled = fontSize <= 8;
+    document.getElementById('font-larger').disabled = fontSize >= 32;
+    try { localStorage.setItem('apkeditor-font-size', String(fontSize)); } catch (ignored) {}
+}
+function setSafeMode(name) {
+    ace.config.loadModule(name, function(module) {
+        if (!module || !module.Mode) return;
+        var mode = new module.Mode();
+        var tokenizer = mode.getTokenizer();
+        var tokenize = tokenizer.getLineTokens;
+        tokenizer.getLineTokens = function(line, state, row) {
+            if (line.length > 8192) return { tokens: [{ type: 'text', value: line }], state: state || 'start' };
+            return tokenize.call(tokenizer, line, state, row);
+        };
+        editor.session.setMode(mode);
+    });
+}
+editor.setTheme("ace/theme/tomorrow_night");
+editor.session.setUseWorker(false);
+editor.session.setUseWrapMode(true); // Visual wrapping only; no newlines are inserted.
+var touchScript = document.createElement('script');
+touchScript.src = '/touch-scroll.js';
+touchScript.onload = function() { if (window.installAceTouchInertia) window.installAceTouchInertia(editor); };
+document.head.appendChild(touchScript);
+window.addEventListener('DOMContentLoaded', function() {
+    updateFontSize();
+    var mode = '__MODE__';
+    if (mode !== 'auto') { setSafeMode('ace/mode/' + mode); return; }
+    var path = document.getElementById('path').value;
+    var lower = path.toLowerCase();
+    if (/\.gradle$/.test(lower)) { setSafeMode('ace/mode/groovy'); return; }
+    if (/\.gradle\.kts$/.test(lower)) { setSafeMode('ace/mode/kotlin'); return; }
+    ace.config.loadModule('ace/ext/modelist', function(modelist) {
+        if (modelist) setSafeMode(modelist.getModeForPath(path).mode);
+    });
+});
+var hasUnsavedChanges = false;
+window.addEventListener('beforeunload', function(event) {
+    if (!hasUnsavedChanges) return;
+    event.preventDefault();
+    event.returnValue = '';
+});
+editor.session.on('change', function() {
+    codeChanged();
+});
+
+function codeChanged() {
+    hasUnsavedChanges = true;
+    $('#btn_save').removeAttr("disabled");
+}
+var saving = false;
+function save()
+{
+    if (saving || !hasUnsavedChanges) return;
+    saving = true;
+    $('#btn_save').attr('disabled', 'disabled');
+    var content = editor.session.getValue();
+    var path = document.getElementById("path").value;
+    $.ajax({
+          type: "POST",
+          cache: "FALSE",
+          url: "/saveFile",
+          data: {'content' : content, 'path' : path},
+          success: function(result)
+          {
+            saving = false;
+            if (editor.session.getValue() === content) {
+                hasUnsavedChanges = false;
+                $('#btn_save').attr('disabled', 'disabled');
+            } else {
+                $('#btn_save').removeAttr('disabled');
+            }
+          },
+          error: function(result)
+          {
+            saving = false;
+            $('#btn_save').removeAttr('disabled');
+            alert('Save failed. Your edits are still open.');
+          }
+
+        });
+}
+</script>
+
+<div id="pannel" method="post" align="right">
+    <button type="button" class="font-control" id="font-smaller" aria-label="Уменьшить шрифт / Smaller font" onclick="fontSize = Math.max(8, fontSize - 2); updateFontSize();">A−</button>
+    <output id="font-size" aria-live="polite">16 px</output>
+    <button type="button" class="font-control" id="font-larger" aria-label="Увеличить шрифт / Larger font" onclick="fontSize = Math.min(32, fontSize + 2); updateFontSize();">A+</button>
+    <input type="hidden" id="path" name="path" value="__PATH__" />
+    <input id="btn_save" type="submit" value="Сохранить / Save" onclick="save()" disabled />
+</div>
+</body>
+</html>

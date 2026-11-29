@@ -36,6 +36,7 @@ class MatchedTextListAdapter extends BaseExpandableListAdapter implements View.O
     private boolean[] editClicked;
     private boolean isDark;
     private String keyword;
+    private final boolean caseSensitive;
     private int keywordWidth;
     private WeakReference<ExpandableListView> listviewRef;
     private String pathPrefix;
@@ -48,11 +49,12 @@ class MatchedTextListAdapter extends BaseExpandableListAdapter implements View.O
     private ArrayList<String> filePathList = new ArrayList<>();
     private final Map<String, List<MatchedLineItem>> matchedContents = new HashMap();
 
-    MatchedTextListAdapter(WeakReference<ApkInfoActivity> activityRef, ExpandableListView listView, String pathPrefix, List<String> fileList, String keyword) {
+    MatchedTextListAdapter(WeakReference<ApkInfoActivity> activityRef, ExpandableListView listView, String pathPrefix, List<String> fileList, String keyword, boolean caseSensitive) {
         this.activityRef = activityRef;
         this.listviewRef = new WeakReference<>(listView);
         this.pathPrefix = pathPrefix + "/";
         this.keyword = keyword;
+        this.caseSensitive = caseSensitive;
         this.themeId = GlobalConfig.instance((Context) activityRef.get()).getThemeId();
         this.isDark = GlobalConfig.instance((Context) activityRef.get()).isDarkTheme();
         for (String filePath : fileList) {
@@ -262,6 +264,8 @@ class MatchedTextListAdapter extends BaseExpandableListAdapter implements View.O
                     intent = TextEditor.getEditorIntent(apkInfoActivity, filePath, apkInfoActivity.getApkPath());
                 }
                 ActivityUtil.attachParam(intent, "searchString", this.keyword);
+                ActivityUtil.attachParam(intent, "highlightSearchResult", true);
+                ActivityUtil.attachParam(intent, "searchCaseSensitive", this.caseSensitive);
                 this.activityRef.get().startActivityForResult(intent, 0);
                 return;
             }

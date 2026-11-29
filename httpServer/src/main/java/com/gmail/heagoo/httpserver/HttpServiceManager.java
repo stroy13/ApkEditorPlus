@@ -52,18 +52,46 @@ public class HttpServiceManager {
         if (binder == null) {
             InputStream input = null;
             OutputStream output = null;
-            File httpDir = new File(activity.getFilesDir(), "http_server");
-            if (!httpDir.exists()) {
+            // A new directory ensures upgraded installations do not keep the old web UI.
+            File httpDir = new File(activity.getFilesDir(), "http_server_mobile_v9");
+            File ready = new File(httpDir, ".ready");
+            if (!ready.isFile()) {
                 try {
+                    // Retry a previous interrupted extraction instead of serving partial assets.
+                    com.gmail.heagoo.common.FileUtil.deleteAll(httpDir);
                     input = activity.getAssets().open("http.zip");
                     File tmpFile = new File(activity.getFilesDir(), "http.zip");
                     output = new FileOutputStream(tmpFile);
                     IOUtils.copy(input, output);
                     output.close();
                     output = null;
-                    httpDir.mkdir();
+                    if (!httpDir.mkdir()) throw new java.io.IOException("Cannot create web assets directory");
                     ZipUtil.unzip(tmpFile.getPath(), httpDir.getPath());
                     tmpFile.delete();
+                    for (String name : new String[]{"index.htm", "filetree.htm", "editor.htm", "right.htm", "touch-scroll.js"}) {
+                        try (InputStream asset = activity.getAssets().open("web/" + name);
+                             OutputStream target = new FileOutputStream(new File(httpDir, name))) {
+                            IOUtils.copy(asset, target);
+                        }
+                    }
+                    // Additional Ace 1.4.1 syntax modes are bundled locally, not downloaded by the browser.
+                    File modesDir = new File(httpDir, "src-min-noconflict");
+                    if (!modesDir.isDirectory()) throw new java.io.IOException("Missing Ace directory");
+                    File modesZip = new File(activity.getFilesDir(), "http_ace_modes.zip");
+                    try {
+                        try (InputStream modes = activity.getAssets().open("web/ace-extra-modes.zip");
+                             OutputStream target = new FileOutputStream(modesZip)) {
+                            IOUtils.copy(modes, target);
+                        }
+                        ZipUtil.unzip(modesZip.getPath(), modesDir.getPath());
+                    } finally {
+                        modesZip.delete();
+                    }
+                    try (InputStream mode = activity.getAssets().open("web/mode-smali.js");
+                         OutputStream target = new FileOutputStream(new File(modesDir, "mode-smali.js"))) {
+                        IOUtils.copy(mode, target);
+                    }
+                    if (!ready.createNewFile()) throw new java.io.IOException("Cannot mark web assets ready");
                 } catch (Exception e) {
                     try { com.gmail.heagoo.common.FileUtil.deleteAll(httpDir); } catch (Exception ignored) { }
                     Toast.makeText(activity, "Init Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -77,9 +105,21 @@ public class HttpServiceManager {
             Intent intent = new Intent(activity, HttpService.class);
             ActivityUtil.attachParam(intent, "httpDirectory", httpDir.getPath());
             ActivityUtil.attachParam(intent, "projectDirectory", projectDirectory);
-            activity.startService(intent);
-            activity.bindService(intent, new MyServiceConnection(activity), Context.BIND_AUTO_CREATE);
+            try {
+                activity.startForegroundService(intent);
+                activity.bindService(intent, new MyServiceConnection(activity), Context.BIND_AUTO_CREATE);
+            } catch (RuntimeException failure) {
+                activity.stopService(intent);
+                showDialog(activity, null);
+            }
         } else {
+            if (binder.getURL() == null) {
+                // A foreground-service timeout or a stopped listener leaves a
+                // bound service object behind; start a fresh service on demand.
+                stopWebService(activity);
+                startConfirmed(activity, projectDirectory);
+                return;
+            }
             binder.setProjectDirectory(projectDirectory);
             String strURL = binder.getURL();
             showDialog(activity, strURL);
@@ -126,17 +166,35 @@ public class HttpServiceManager {
         String message = strURL == null ? activity.getString(R.string.web_server_failed)
                 : String.format(activity.getString(strURL.startsWith("http://127.0.0.1:")
                         ? R.string.web_server_local_only : R.string.web_server_started), strURL);
+        android.widget.Button diagnostics = new android.widget.Button(activity);
+        diagnostics.setText(R.string.web_server_diagnostics);
+        diagnostics.setEnabled(strURL != null);
+        diagnostics.setOnClickListener(view -> {
+            diagnostics.setEnabled(false);
+            diagnostics.setText(R.string.web_server_diagnostics_running);
+            new Thread(() -> {
+                String report = WebServerDiagnostics.collect(strURL);
+                activity.runOnUiThread(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    diagnostics.setEnabled(true);
+                    diagnostics.setText(R.string.web_server_diagnostics);
+                    new AlertDialog.Builder(activity)
+                            .setTitle(R.string.web_server_diagnostics)
+                            .setMessage(report)
+                            .setPositiveButton(android.R.string.ok, null)
+                            .setNeutralButton(R.string.web_server_copy_report, (dialog, which) -> {
+                                android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                                        activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                                if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Web diagnostics", report));
+                            }).show();
+                });
+            }, "Web diagnostics").start();
+        });
         new AlertDialog.Builder(activity)
                 .setTitle(R.string.web_server)
                 .setMessage(message)
-                .setPositiveButton(R.string.web_server_open_local, (dialog, which) -> {
-                    if (strURL != null) {
-                        try { activity.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(strURL))); }
-                        catch (android.content.ActivityNotFoundException e) {
-                            Toast.makeText(activity, R.string.web_server_failed, Toast.LENGTH_LONG).show();
-                        }
-                    }
-                })
+                .setView(diagnostics)
+                .setPositiveButton(R.string.web_server_open_local, (dialog, which) -> openInBrowser(activity, strURL))
                 .setNeutralButton(R.string.web_server_copy, (dialog, which) -> {
                     if (strURL != null) {
                         android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
@@ -146,6 +204,15 @@ public class HttpServiceManager {
                 })
                 .setNegativeButton(R.string.web_server_stop, (dialog, which) -> stopWebService(activity))
                 .show();
+    }
+
+    private void openInBrowser(Activity activity, String url) {
+        if (url == null) return;
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(activity, R.string.web_server_failed, Toast.LENGTH_LONG).show();
+        }
     }
 
     // Try to finder binder from existing connections

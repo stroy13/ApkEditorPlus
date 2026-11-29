@@ -45,6 +45,11 @@ public class TextEditBigListAdapter extends BaseAdapter {
     private int dividerColor = -13289669;
     private int currentLineColor = -14079185;
     private int selectedLine = -1;
+    private int searchHighlightedLine = -1;
+    private final Runnable clearSearchHighlight = () -> {
+        searchHighlightedLine = -1;
+        updateVisibleRows();
+    };
     private boolean bShowLineNumbers = true;
     private MyHandler handler = new MyHandler();
     private final Handler syntaxUi = new Handler(Looper.getMainLooper());
@@ -352,7 +357,9 @@ public class TextEditBigListAdapter extends BaseAdapter {
 
     private void applyRowColors(ViewHolder holder, int position) {
         boolean current = position == this.selectedLine;
-        holder.root.setBackgroundColor(current ? this.currentLineColor : this.backgroundColor);
+        boolean searchResult = position == this.searchHighlightedLine;
+        holder.root.setBackgroundColor(searchResult ? SearchLineHighlight.color(this.ctx)
+                : (current ? this.currentLineColor : this.backgroundColor));
         holder.lineTv.setBackgroundColor(this.gutterColor);
         holder.lineTv.setTextColor(current ? this.textColor : this.lineNumberColor);
         holder.divider.setBackgroundColor(this.dividerColor);
@@ -435,7 +442,18 @@ public class TextEditBigListAdapter extends BaseAdapter {
         return sb.toString();
     }
 
+    public void showSearchHighlight(int position) {
+        this.handler.removeCallbacks(this.clearSearchHighlight);
+        this.searchHighlightedLine = position >= 0 && position < this.lines.size() ? position : -1;
+        updateVisibleRows();
+        if (this.searchHighlightedLine >= 0) {
+            this.handler.postDelayed(this.clearSearchHighlight, SearchLineHighlight.DURATION_MS);
+        }
+    }
+
     public void setText(List<String> text) {
+        this.handler.removeCallbacks(this.clearSearchHighlight);
+        this.searchHighlightedLine = -1;
         this.selectedLine = -1;
         invalidateSyntax();
         this.lines = text == null ? new ArrayList<>() : text;

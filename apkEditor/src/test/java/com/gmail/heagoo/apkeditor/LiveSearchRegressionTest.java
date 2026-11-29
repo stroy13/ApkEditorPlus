@@ -95,4 +95,63 @@ public class LiveSearchRegressionTest {
         assertFalse(source("apkEditorPlus/src/main/res/layout/dialog_txt_searchresult.xml")
                 .contains("?android:textAppearanceMedium\""));
     }
+    @Test
+    public void redundantSearchButtonsAreAbsentFromAllResourceVariants() throws Exception {
+        String[][] layouts = {
+                {"apkEditor/src/main/res/layout/included_find_panel.xml", "findBtn"},
+                {"apkEditor/src/main/res/layout/item_find_view.xml", "findBtn"},
+                {"apkEditorPlus/src/main/res/layout/included_find_panel.xml", "findBtn"},
+                {"apkEditorPlus/src/main/res/layout/item_find_view.xml", "findBtn"},
+                {"_AndroidEditor/src/main/res/layout/editorutil_main.xml", "findBtn"},
+                {"apkEditorPlus/src/main/res/layout/editorutil_main.xml", "findBtn"},
+                {"apkEditor/src/main/res/layout/activity_listfile.xml", "search_button"},
+                {"apkEditorPlus/src/main/res/layout/activity_listfile.xml", "search_button"},
+                {"apkEditor/src/main/res/layout/activity_applist.xml", "btn_search"},
+                {"apkEditorPlus/src/main/res/layout/activity_applist.xml", "btn_search"},
+                {"appListUtil/src/main/res/layout/applistutil_activity_app_list.xml", "btn_search"},
+                {"apkEditorPlus/src/main/res/layout/applistutil_activity_app_list.xml", "btn_search"},
+                {"appDataEditor/src/main/res/layout/appdm_activity_prefdetail.xml", "button_search"},
+                {"apkEditorPlus/src/main/res/layout/appdm_activity_prefdetail.xml", "button_search"},
+        };
+        for (String[] entry : layouts) {
+            String xml = source(entry[0]);
+            assertFalse(entry[0], xml.contains("id/" + entry[1] + "\""));
+        }
+        for (String module : new String[]{"apkEditor", "apkEditorPlus"}) {
+            for (String layout : new String[]{"layout/activity_apkinfo.xml", "layout/activity_apkinfo_copy.xml", "layout-land/activity_apkinfo.xml"}) {
+                String path = module + "/src/main/res/" + layout;
+                String xml = source(path);
+                for (String id : new String[]{"search_button", "btn_search_mf", "menu_search_res"}) {
+                    assertFalse(path + ": " + id, xml.contains("id/" + id + "\""));
+                }
+                assertTrue(path, xml.contains("id/keyword_edit\""));
+                assertTrue(path, xml.contains("id/et_res_keyword\""));
+                assertTrue(path, xml.contains("id/mf_keyword\""));
+            }
+        }
+    }
+
+    @Test
+    public void searchEntryAndNextMatchRemainAccessible() throws Exception {
+        for (String path : new String[]{
+                "_AndroidEditor/src/main/java/com/gmail/heagoo/neweditor/EditorActivity.java",
+                "apkEditor/src/main/java/com/gmail/heagoo/apkeditor/TextEditBigActivity.java",
+                "apkEditor/src/main/java/com/gmail/heagoo/apkeditor/TextEditNormalActivity.java"}) {
+            String editor = source(path);
+            assertTrue(path, editor.contains("R.id.openFindBtn"));
+            assertTrue(path, editor.contains("IME_ACTION_SEARCH"));
+            assertTrue(path, editor.contains("executeFindWrapAction(true)"));
+            assertTrue(path, editor.contains("setOnCheckedChangeListener(updateSearchOptions)"));
+            assertFalse(path, editor.contains("R.id.findBtn"));
+        }
+        String apkInfo = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/ApkInfoActivity.java");
+        assertTrue(apkInfo.contains("manifestKeyword.setOnEditorActionListener"));
+        assertTrue(apkInfo.contains("searchManifestKeyword(keyword, true, true)"));
+        String fileList = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/FileListActivity.java");
+        assertTrue(fileList.contains("search.setOnEditorActionListener"));
+        assertTrue(fileList.contains("startRecursiveSearch()"));
+        assertTrue(source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/ApkInfoExActivity.java")
+                .contains("refreshResourceSearchOptions()"));
+    }
+
 }

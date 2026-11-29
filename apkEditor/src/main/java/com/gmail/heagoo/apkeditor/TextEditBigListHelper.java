@@ -62,6 +62,10 @@ public class TextEditBigListHelper {
     public void requestFocus() {
     }
 
+    public void showSearchHighlight(int position) {
+        this.adapter.showSearchHighlight(position);
+    }
+
     public void selectItem(int itemPos) {
         this.textList.setSelection(itemPos);
     }

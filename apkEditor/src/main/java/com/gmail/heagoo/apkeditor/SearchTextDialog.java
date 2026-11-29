@@ -206,6 +206,8 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
             ActivityUtil.attachParam2(intent, "startLineList", startLineList);
         }
         ActivityUtil.attachParam(intent, "searchString", this.keyword);
+        ActivityUtil.attachParam(intent, "highlightSearchResult", true);
+        ActivityUtil.attachParam(intent, "searchCaseSensitive", this.caseSensitive);
         this.activityRef.get().startActivityForResult(intent, 0);
         return false;
     }
@@ -214,7 +216,7 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
         String format = this.activityRef.get().getString(R.string.str_files_found);
         String text = String.format(format, Integer.valueOf(this.matchedFiles.size()), this.keyword);
         this.titleTv.setText(text);
-        this.listAdapter = new MatchedTextListAdapter(this.activityRef, this.listView, this.searchFolder, this.matchedFiles, this.keyword);
+        this.listAdapter = new MatchedTextListAdapter(this.activityRef, this.listView, this.searchFolder, this.matchedFiles, this.keyword, this.caseSensitive);
         this.listView.setAdapter(this.listAdapter);
         this.listView.setOnGroupClickListener(this);
         this.listView.setOnChildClickListener(this);

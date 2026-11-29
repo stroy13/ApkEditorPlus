@@ -91,7 +91,7 @@ public class ComparisonScreenRegressionTest {
         assertTrue(src.contains("new ColorTheme(this.activity, \"smali.xml\")"));
         assertTrue(src.contains("SmaliSyntax.tokenize(line)"));
         String document = read("_AndroidEditor/src/main/java/com/gmail/heagoo/neweditor/Document.java");
-        assertTrue(document.contains("SmaliSyntaxFallback.parse(text, colors, cancelled)"));
+        assertTrue(document.contains("SmaliSyntaxFallback.parse(text, colors, cancelled, maxTokensPerLine)"));
     }
 
     @Test

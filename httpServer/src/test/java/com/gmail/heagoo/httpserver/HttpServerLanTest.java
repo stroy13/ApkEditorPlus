@@ -36,13 +36,34 @@ public class HttpServerLanTest {
             assertTrue(url.startsWith(origin + "/?token="));
             String token = url.substring(url.indexOf("token=") + 6);
 
+            HttpURLConnection landing = open(origin + "/");
+            assertEquals(200, landing.getResponseCode());
+            String landingHtml = new String(landing.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(landingHtml.contains("action=\"/login\""));
+            assertFalse(landingHtml.contains(token));
+            landing.disconnect();
+            byte[] loginBody = ("token=" + token).getBytes(StandardCharsets.UTF_8);
+            try (Socket socket = new Socket(address, server.getListeningPort())) {
+                socket.setSoTimeout(3000);
+                String loginHeaders = "POST /login HTTP/1.1\r\nHost: " + address + ":" + server.getListeningPort()
+                        + "\r\nOrigin: " + origin + "\r\nContent-Type: application/x-www-form-urlencoded"
+                        + "\r\nContent-Length: " + loginBody.length + "\r\nConnection: close\r\n\r\n";
+                OutputStream output = socket.getOutputStream();
+                output.write(loginHeaders.getBytes(StandardCharsets.US_ASCII));
+                output.write(loginBody);
+                output.flush();
+                String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                assertTrue(response, response.startsWith("HTTP/1.1 303"));
+                assertTrue(response, response.contains("apkeditor_session=" + token));
+            }
+
             HttpURLConnection unauthenticated = open(origin + "/listFiles");
             assertEquals(403, unauthenticated.getResponseCode());
             unauthenticated.getErrorStream().close();
             unauthenticated.disconnect();
 
             HttpURLConnection login = open(url);
-            assertEquals(301, login.getResponseCode());
+            assertEquals(303, login.getResponseCode());
             String cookie = login.getHeaderField("Set-Cookie").split(";")[0];
             login.getInputStream().close();
             login.disconnect();

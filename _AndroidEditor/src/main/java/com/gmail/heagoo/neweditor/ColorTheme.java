@@ -17,6 +17,7 @@ public class ColorTheme {
     private static final int NORMAL = 0;
     private static final int OPERATOR = 9;
     private static final int TYPE = 10;
+    private final boolean smaliMode;
     private final int backgroundColor;
     private final int currentLineColor;
     private final int dividerColor;
@@ -44,6 +45,7 @@ public class ColorTheme {
         }
         boolean dark = ThemeRegistry.isDark(themeId);
         boolean smali = "smali.xml".equals(syntaxFileName);
+        this.smaliMode = smali;
         boolean xml = "xml.xml".equals(syntaxFileName) || "html.xml".equals(syntaxFileName);
         this.backgroundColor = ThemeColors.color(context, com.gmail.heagoo.common.R.attr.labSurface);
         this.gutterColor = ThemeColors.color(context, com.gmail.heagoo.common.R.attr.labHeader);
@@ -81,7 +83,7 @@ public class ColorTheme {
         this.foregroundColors[COMMENT] = dark ? -8420210 : -9537663;
         this.foregroundColors[INVALID] = dark ? -881790 : -3202514;
         this.foregroundColors[8] = dark ? -8213761 : -16428882;
-        this.foregroundColors[OPERATOR] = this.foregroundColors[0];
+        this.foregroundColors[OPERATOR] = smali ? (dark ? -6902573 : -10061281) : this.foregroundColors[0];
         this.foregroundColors[TYPE] = dark ? -4866712 : -10061281;
     }
 
@@ -138,8 +140,9 @@ public class ColorTheme {
             case 16:
                 return this.foregroundColors[3];
             case 14:
-            case 15:
                 return this.foregroundColors[TYPE];
+            case 15:
+                return this.smaliMode ? this.foregroundColors[8] : this.foregroundColors[TYPE];
             case 17:
                 return this.foregroundColors[5];
             case 18:

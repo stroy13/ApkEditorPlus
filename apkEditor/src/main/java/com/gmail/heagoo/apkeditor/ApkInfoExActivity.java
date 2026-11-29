@@ -75,6 +75,7 @@ public class ApkInfoExActivity extends ApkInfoActivity {
             id = this.searchTextContent ? R.drawable.searchtxt_checked : R.drawable.searchtxt_unchecked;
         }
         this.searchOptionImage.setImageResource(id);
+        refreshResourceSearchOptions();
     }
 
     public void reverseSearchCaseSensitive() {
@@ -86,6 +87,7 @@ public class ApkInfoExActivity extends ApkInfoActivity {
             id = this.searchResSensitive ? R.drawable.ic_case_sensitive : R.drawable.ic_case_insensitive;
         }
         this.searchOptionCase.setImageResource(id);
+        refreshResourceSearchOptions();
     }
 
     private void initResourceMenu() {
@@ -277,12 +279,6 @@ public class ApkInfoExActivity extends ApkInfoActivity {
                 }
             });
             builder.setView(linearLayout);
-            builder.setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
-                @Override
-                public final void onClick(DialogInterface dialogInterface, int i) {
-                    ApkInfoExActivity.MenuClickListener.this.m96x4383a907(input, filenameCb, caseInsstCb, dialogInterface, i);
-                }
-            });
             builder.setNegativeButton(android.R.string.cancel, new DialogInterface.OnClickListener() {
                 @Override
                 public final void onClick(DialogInterface dialogInterface, int i) {
@@ -290,17 +286,6 @@ public class ApkInfoExActivity extends ApkInfoActivity {
                 }
             });
             searchDialog[0] = builder.show();
-        }
-
-        void m96x4383a907(EditTextWithTip input, CheckBox filenameCb, CheckBox caseInsstCb, DialogInterface dialog, int whichButton) {
-            String keyword = input.getText().toString().trim();
-            if ("".equals(keyword)) {
-                Toast.makeText((Context) ApkInfoExActivity.this, R.string.empty_input_tip, 1).show();
-                return;
-            }
-            boolean bSearchName = filenameCb.isChecked();
-            boolean bCaseIsst = caseInsstCb.isChecked();
-            doSearchInSelectedItems(keyword, bSearchName, bCaseIsst);
         }
 
         void lambda$inputKeywordAndSearch$1(DialogInterface dialog, int whichButton) {

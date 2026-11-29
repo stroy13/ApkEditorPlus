@@ -120,13 +120,6 @@
                     android:layout_marginBottom="4dip"
                     android:orientation="horizontal">
 
-                    <ImageButton
-                        android:id="@+id/findBtn"
-                        android:layout_width="0.0dip"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1.0"
-                        android:contentDescription="@string/find"
-                        android:src="@drawable/edit_search_dark" android:tint="?labText" />
 
                     <ImageButton
                         android:id="@+id/replaceBtn"

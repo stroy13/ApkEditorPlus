@@ -58,6 +58,8 @@ public abstract class TextEditBase extends CustomizedLangActivity implements Col
     protected int linesOP;
     private LinearLayout menuLayout;
     protected String searchString;
+    protected boolean highlightSearchResult;
+    protected boolean searchCaseSensitive;
     private View specialCharLayout;
     protected List<Integer> startLineList;
     protected List<String> syntaxFileList;
@@ -126,6 +128,8 @@ public abstract class TextEditBase extends CustomizedLangActivity implements Col
         String filePath = ActivityUtil.getParam(intent, "xmlPath");
         this.apkPath = ActivityUtil.getParam(intent, "apkPath");
         this.searchString = ActivityUtil.getParam(intent, "searchString");
+        this.highlightSearchResult = ActivityUtil.getBoolParam(intent, "highlightSearchResult");
+        this.searchCaseSensitive = ActivityUtil.getBoolParam(intent, "searchCaseSensitive");
         try {
             if (filePath != null) {
                 this.batchMode = false;
