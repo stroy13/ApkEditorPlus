@@ -37,6 +37,10 @@ public class HttpServer extends NanoHTTPD {
     private volatile String sessionToken = randomToken();
     private static final Gson JSON = new Gson();
     private static final long MAX_REQUEST_BYTES = 8 * 1024 * 1024;
+    private static final Response.IStatus SEE_OTHER = new Response.IStatus() {
+        @Override public int getRequestStatus() { return 303; }
+        @Override public String getDescription() { return "303 See Other"; }
+    };
 
     private static String randomToken() {
         byte[] bytes = new byte[32];
@@ -102,14 +106,18 @@ public class HttpServer extends NanoHTTPD {
         if (!validHost(host)) return reject(Response.Status.FORBIDDEN, "Invalid host");
         if (session.getMethod() == Method.GET && "/".equals(uri)
                 && tokenEquals(session.getParms().get("token"))) {
-            Response response = newFixedLengthResponse(Response.Status.REDIRECT, "text/plain", "Opening editor");
-            response.addHeader("Location", "/");
-            response.addHeader("Set-Cookie", "apkeditor_session=" + sessionToken + "; HttpOnly; SameSite=Strict; Path=/");
-            response.addHeader("Cache-Control", "no-store");
-            response.addHeader("Referrer-Policy", "no-referrer");
-            return response;
+            return openSession(false);
         }
-        if (!authorized(headers)) return reject(Response.Status.FORBIDDEN, "Authorization required");
+        if (session.getMethod() == Method.POST && "/login".equals(uri)) {
+            return login(session, headers, host);
+        }
+        if (!authorized(headers)) {
+            if (session.getMethod() == Method.GET && "/".equals(uri)) {
+                boolean invalid = session.getParms().containsKey("token");
+                return loginPage(invalid);
+            }
+            return reject(Response.Status.FORBIDDEN, "Authorization required");
+        }
         if ("/saveFile".equals(uri)) {
             if (session.getMethod() != Method.POST) return reject(Response.Status.METHOD_NOT_ALLOWED, "POST required");
             if (!("http://" + host).equals(headers.get("origin"))
@@ -177,6 +185,68 @@ public class HttpServer extends NanoHTTPD {
         }
 
         return notFound();
+    }
+
+    private Response openSession(boolean afterPost) {
+        Response response = newFixedLengthResponse(afterPost ? SEE_OTHER : Response.Status.REDIRECT,
+                "text/plain", "Opening editor");
+        response.addHeader("Location", "/");
+        response.addHeader("Set-Cookie", "apkeditor_session=" + sessionToken + "; HttpOnly; SameSite=Strict; Path=/");
+        return response;
+    }
+
+    private Response login(IHTTPSession session, Map<String, String> headers, String host) {
+        if (!("http://" + host).equals(headers.get("origin"))) {
+            return reject(Response.Status.FORBIDDEN, "Invalid request origin");
+        }
+        String contentType = headers.get("content-type");
+        if (headers.containsKey("transfer-encoding") || contentType == null
+                || !contentType.toLowerCase(java.util.Locale.ROOT).split(";", 2)[0].trim()
+                        .equals("application/x-www-form-urlencoded")) {
+            return reject(Response.Status.BAD_REQUEST, "Invalid content type");
+        }
+        try {
+            long length = Long.parseLong(headers.get("content-length"));
+            if (length < 0 || length > 4096) return reject(Response.Status.BAD_REQUEST, "Request too large");
+            session.parseBody(new HashMap<String, String>());
+        } catch (Exception e) {
+            return reject(Response.Status.BAD_REQUEST, "Invalid request body");
+        }
+        String value = session.getParms().get("token");
+        if (value != null) {
+            value = value.trim();
+            String prefix = "http://" + host + "/?token=";
+            if (value.startsWith(prefix)) value = value.substring(prefix.length());
+        }
+        return tokenEquals(value) ? openSession(true) : loginPage(true);
+    }
+
+    private Response loginPage(boolean invalid) {
+        String error = invalid ? "<p class=\"error\">Неверная ссылка или ключ. / Invalid link or key.</p>" : "";
+        String html = "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">"
+                + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<title>APK Editor — вход / sign in</title>"
+                + "<style>body{font:16px system-ui,sans-serif;background:#101923;color:#e8eff9;margin:0;padding:24px}"
+                + "main{max-width:520px;margin:6vh auto;background:#1b2736;padding:24px;border-radius:14px}"
+                + "h1{font-size:1.35em}p{line-height:1.5}input{box-sizing:border-box;width:100%;padding:12px;"
+                + "font:inherit;border:1px solid #8da7d5;border-radius:8px;background:#101923;color:#fff}"
+                + "button{margin-top:14px;padding:10px 24px;font:inherit;border:0;border-radius:8px;"
+                + "background:#9bb8ff;color:#101923}.error{color:#ffb4ab}.hint{color:#c5d0df}</style></head>"
+                + "<body><main><h1>Веб-редактор / Web editor</h1>"
+                + "<p>Для входа вставьте полную личную ссылку или ключ из приложения APK Editor Plus.</p>"
+                + "<p class=\"hint\">Paste the private link or access key shown in APK Editor Plus.</p>"
+                + error + "<form method=\"post\" action=\"/login\">"
+                + "<label for=\"token\">Ссылка или ключ / Link or key</label>"
+                + "<input id=\"token\" name=\"token\" type=\"password\" required maxlength=\"1024\" "
+                + "autocomplete=\"off\" autocapitalize=\"none\" spellcheck=\"false\">"
+                + "<button type=\"submit\">Войти / Sign in</button></form>"
+                + "<p class=\"hint\">HTTP не шифруется. Используйте только доверенную сеть. "
+                + "HTTP is not encrypted; use a trusted network.</p></main></body></html>";
+        Response response = newFixedLengthResponse(invalid ? Response.Status.FORBIDDEN : Response.Status.OK,
+                "text/html; charset=utf-8", html);
+        response.addHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+        response.addHeader("X-Frame-Options", "DENY");
+        return response;
     }
 
     private Response saveTextFile(Map<String, String> params) {
@@ -520,8 +590,10 @@ public class HttpServer extends NanoHTTPD {
     }
 
     public synchronized void setProjectDirectory(String projectDirectory) {
-        this.projectDirectory = projectDirectory;
-        this.sessionToken = randomToken();
+        if (!java.util.Objects.equals(this.projectDirectory, projectDirectory)) {
+            this.projectDirectory = projectDirectory;
+            this.sessionToken = randomToken();
+        }
     }
 
     public void setHttpDirectory(String httpDirectory) {

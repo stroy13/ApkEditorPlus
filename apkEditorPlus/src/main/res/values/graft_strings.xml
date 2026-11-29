@@ -51,6 +51,6 @@
 <string name="web_server_address_unavailable">The server is running, but no usable network address was found.</string>
 <string name="web_server_browser_unavailable">Could not open a browser. Use the address shown above.</string>
 <string name="web_server_open_browser">Open in browser</string>
-<string name="web_server_security_note">The server has no password and allows editing. Use only on a trusted network.</string>
+<string name="web_server_security_note">The private link grants editing access. HTTP is unencrypted; use only on a trusted network.</string>
 <string name="web_server_start_failed">The web server could not be started.</string>
 </resources>

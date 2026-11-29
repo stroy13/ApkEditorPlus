@@ -1,10 +1,10 @@
-# APK Editor Plus v1.10.0.292
+# APK Editor Plus v1.10.0.293
 
 [![Сборка](https://github.com/stroy13/test_mod/actions/workflows/build.yml/badge.svg)](https://github.com/stroy13/test_mod/actions/workflows/build.yml)
 
 Полноценный форк Android-приложения **APK Editor Plus** (`ru.apkeditor.plus`)
 с собственными исправлениями и развитием кодовой базы. Актуальная версия —
-**292** / **1.10.0.292**, история изменений — в [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
+**293** / **1.10.0.293**, история изменений — в [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
 Проект собирается штатным Gradle: `:apkEditorPlus:assembleDebug` →
 `apkEditorPlus/build/outputs/apk/debug/apkEditorPlus-debug.apk`.
@@ -15,7 +15,7 @@
 | Параметр | Значение |
 |---|---|
 | Package / applicationId | `ru.apkeditor.plus` |
-| versionCode / versionName | `292` / `1.10.0.292` (см. [`docs/CHANGELOG.md`](docs/CHANGELOG.md)) |
+| versionCode / versionName | `293` / `1.10.0.293` (см. [`docs/CHANGELOG.md`](docs/CHANGELOG.md)) |
 | minSdk / targetSdk / compileSdk | 26 / 37 / 37 |
 | Gradle / AGP | 9.8.2 / 9.5.1 |
 | JDK | 17 |
@@ -141,7 +141,9 @@ applicationId уже давно `ru.apkeditor.plus`. Начиная с 186 мо�
 
 Веб-редактор доступен с устройств в той же локальной сети. После подтверждения
 приложение показывает личную ссылку: скопируйте её и откройте в браузере другого
-устройства. Ссылка предоставляет доступ к файлам текущего проекта. **HTTP не
+устройства. Если открыть только адрес сервера, появится страница входа: вставьте в неё
+полную личную ссылку или ключ из неё. Ссылка предоставляет доступ к файлам текущего
+проекта. **HTTP не
 шифруется**: участники сети могут перехватить ссылку и содержимое файлов. Используйте
 только доверенную сеть и не передавайте ссылку посторонним. Если подходящий сетевой
 адрес не найден, редактор доступен только на самом Android-устройстве. При переходе

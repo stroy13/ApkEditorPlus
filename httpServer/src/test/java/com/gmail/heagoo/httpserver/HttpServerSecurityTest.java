@@ -111,7 +111,61 @@ public class HttpServerSecurityTest {
         assertEquals(200, save("hello.txt", "Привет &amp;", cookie, origin, token));
         assertEquals("Привет &amp;", new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
         server.setProjectDirectory(project.getPath());
+        assertEquals(200, status(request("/listFiles", "GET", cookie)));
+        server.setProjectDirectory(folder.newFolder("another-project").getPath());
         assertEquals(403, status(request("/listFiles", "GET", cookie)));
+    }
+
+    private String loginWithForm(String value, String requestOrigin) throws Exception {
+        byte[] data = ("token=" + enc(value)).getBytes(StandardCharsets.UTF_8);
+        String headers = "POST /login HTTP/1.1\r\nHost: 127.0.0.1:" + server.getListeningPort()
+                + "\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: " + data.length
+                + (requestOrigin == null ? "" : "\r\nOrigin: " + requestOrigin)
+                + "\r\nConnection: close\r\n\r\n";
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", server.getListeningPort())) {
+            socket.setSoTimeout(3000);
+            OutputStream out = socket.getOutputStream();
+            out.write(headers.getBytes(StandardCharsets.US_ASCII));
+            out.write(data);
+            out.flush();
+            return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @Test public void bareAddressShowsLoginWithoutExposingProjectOrToken() throws Exception {
+        Files.write(new File(project, "secret.txt").toPath(), "secret".getBytes(StandardCharsets.UTF_8));
+        HttpURLConnection page = request("/", "GET", null);
+        assertEquals(200, page.getResponseCode());
+        assertNull(page.getHeaderField("Set-Cookie"));
+        assertTrue(page.getHeaderField("Cache-Control").contains("no-store"));
+        assertEquals("no-referrer", page.getHeaderField("Referrer-Policy"));
+        assertTrue(page.getHeaderField("Content-Security-Policy").contains("frame-ancestors 'none'"));
+        String html = body(page);
+        assertTrue(html.contains("action=\"/login\""));
+        assertTrue(html.contains("name=\"token\""));
+        assertFalse(html.contains(token));
+        assertFalse(html.contains("secret.txt"));
+        page.disconnect();
+        assertEquals(403, status(request("/listFiles", "GET", null)));
+        assertEquals(403, status(request("/?token=incorrect", "GET", null)));
+    }
+
+    @Test public void loginAcceptsKeyOrFullLinkAndProtectsOtherRequests() throws Exception {
+        for (String input : new String[]{token, "  " + origin + "/?token=" + token + "  "}) {
+            String response = loginWithForm(input, origin);
+            assertTrue(response, response.startsWith("HTTP/1.1 303"));
+            assertTrue(response, response.toLowerCase().contains("location: /"));
+            assertTrue(response, response.contains("apkeditor_session=" + token));
+            assertTrue(response, response.contains("HttpOnly"));
+            assertTrue(response, response.contains("SameSite=Strict"));
+            assertEquals(200, status(request("/listFiles", "GET", "apkeditor_session=" + token)));
+        }
+        String invalid = loginWithForm("wrong", origin);
+        assertTrue(invalid, invalid.startsWith("HTTP/1.1 403"));
+        assertFalse(invalid, invalid.toLowerCase().contains("set-cookie:"));
+        assertFalse(invalid, invalid.contains("wrong"));
+        assertTrue(loginWithForm(token, "http://evil.example").startsWith("HTTP/1.1 403"));
+        assertTrue(loginWithForm(token, null).startsWith("HTTP/1.1 403"));
     }
 
     @Test public void rejectsOversizedSaveBeforeReadingBody() throws Exception {
