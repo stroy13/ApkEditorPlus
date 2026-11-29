@@ -53,7 +53,7 @@ public class HttpServiceManager {
             InputStream input = null;
             OutputStream output = null;
             // A new directory ensures upgraded installations do not keep the old web UI.
-            File httpDir = new File(activity.getFilesDir(), "http_server_mobile_v8");
+            File httpDir = new File(activity.getFilesDir(), "http_server_mobile_v9");
             File ready = new File(httpDir, ".ready");
             if (!ready.isFile()) {
                 try {
@@ -68,7 +68,7 @@ public class HttpServiceManager {
                     if (!httpDir.mkdir()) throw new java.io.IOException("Cannot create web assets directory");
                     ZipUtil.unzip(tmpFile.getPath(), httpDir.getPath());
                     tmpFile.delete();
-                    for (String name : new String[]{"index.htm", "filetree.htm", "editor.htm", "right.htm"}) {
+                    for (String name : new String[]{"index.htm", "filetree.htm", "editor.htm", "right.htm", "touch-scroll.js"}) {
                         try (InputStream asset = activity.getAssets().open("web/" + name);
                              OutputStream target = new FileOutputStream(new File(httpDir, name))) {
                             IOUtils.copy(asset, target);

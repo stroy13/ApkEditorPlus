@@ -3,7 +3,8 @@
 Run this against a local **disposable test project** served by `HttpServer` with
 the HTML templates in `src/main/assets/web` overlaid onto the extracted `http.zip` assets.
 Extract `web/ace-extra-modes.zip` into `src-min-noconflict/` and copy
-`web/mode-smali.js` there as well, just as `HttpServiceManager` does.
+`web/mode-smali.js` there as well, just as `HttpServiceManager` does. Copy
+`web/touch-scroll.js` to the web root alongside the HTML files.
 The test creates, modifies and removes a temporary subdirectory of the project.
 It requires Node.js, `playwright-core` and a compatible Chromium installation.
 For example:
@@ -16,7 +17,7 @@ node httpServer/src/test/browser/web-editor.cjs
 ```
 
 The test covers direct and cross-site link opening, the fallback login form,
-phone touch navigation, soft wrapping at different widths and font sizes without changing saved line breaks,
+phone touch navigation and inertial touch swipes (including cancellation and editing), soft wrapping at different widths and font sizes without changing saved line breaks,
 the Back button and returning to parent folders, preservation of
 unsaved edits while browsing folders, script-independent links, blocked fragment
 requests, font controls and persistence, actual syntax tokens for multiple file types,

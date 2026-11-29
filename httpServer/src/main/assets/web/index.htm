@@ -296,6 +296,13 @@
         if (!settingText) { revision++; dirty = true; saveButton.disabled = saving; }
       });
       window.webEditor = editor;
+      // Optional enhancement: do not delay navigation or editing if loading fails.
+      var touchScript = document.createElement('script');
+      touchScript.src = '/touch-scroll.js';
+      touchScript.onload = function() {
+        if (window.installAceTouchInertia) window.installAceTouchInertia(editor);
+      };
+      document.head.appendChild(touchScript);
       return editor;
     }
     function loadFile(link) {

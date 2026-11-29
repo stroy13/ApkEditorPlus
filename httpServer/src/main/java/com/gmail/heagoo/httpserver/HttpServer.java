@@ -562,6 +562,10 @@ public class HttpServer extends NanoHTTPD {
                             "<script>\n" +
                             "    var editor = ace.edit(\"editor\");\n" +
                             "    editor.session.setUseWrapMode(true);\n" +
+                            "    var touchScript = document.createElement('script');\n" +
+                            "    touchScript.src = '/touch-scroll.js';\n" +
+                            "    touchScript.onload = function() { if (window.installAceTouchInertia) window.installAceTouchInertia(editor); };\n" +
+                            "    document.head.appendChild(touchScript);\n" +
                             "    editor.setTheme(\"ace/theme/dreamweaver\");\n" +
                             "    editor.session.setMode(\"ace/mode/__MODE__\");\n" +
                             "</script>\n" +

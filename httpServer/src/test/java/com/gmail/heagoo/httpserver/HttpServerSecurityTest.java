@@ -41,7 +41,7 @@ public class HttpServerSecurityTest {
         }
         File mobileAssets = new File("httpServer/src/main/assets/web");
         if (!mobileAssets.isDirectory()) mobileAssets = new File("src/main/assets/web");
-        for (String name : new String[]{"index.htm", "filetree.htm", "editor.htm", "right.htm"}) {
+        for (String name : new String[]{"index.htm", "filetree.htm", "editor.htm", "right.htm", "touch-scroll.js"}) {
             Files.copy(new File(mobileAssets, name).toPath(), new File(web, name).toPath(),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
@@ -470,6 +470,17 @@ public class HttpServerSecurityTest {
         assertTrue(service.contains("public void onTimeout(int startId, int foregroundServiceType)"));
         assertTrue(service.contains("stopForeground(true)"));
         assertTrue(manifest.contains("android:name=\"com.gmail.heagoo.httpserver.HttpService\" android:exported=\"false\" android:foregroundServiceType=\"dataSync\""));
+    }
+
+    @Test public void touchScrollAssetRequiresAuthorizationAndIsBundled() throws Exception {
+        assertEquals(403, status(request("/touch-scroll.js", "GET", null)));
+        String script = body(request("/touch-scroll.js", "GET", cookie));
+        assertTrue(script.contains("installAceTouchInertia"));
+        File managerFile = new File("httpServer/src/main/java/com/gmail/heagoo/httpserver/HttpServiceManager.java");
+        if (!managerFile.isFile()) managerFile = new File("src/main/java/com/gmail/heagoo/httpserver/HttpServiceManager.java");
+        String manager = new String(Files.readAllBytes(managerFile.toPath()), StandardCharsets.UTF_8);
+        assertTrue(manager.contains("http_server_mobile_v9"));
+        assertTrue(manager.contains("\"touch-scroll.js\""));
     }
 
     @Test public void dialogOpensBrowserOnlyAfterButtonPress() throws Exception {

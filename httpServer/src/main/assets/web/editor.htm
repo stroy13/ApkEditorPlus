@@ -89,6 +89,10 @@ function setSafeMode(name) {
 editor.setTheme("ace/theme/tomorrow_night");
 editor.session.setUseWorker(false);
 editor.session.setUseWrapMode(true); // Visual wrapping only; no newlines are inserted.
+var touchScript = document.createElement('script');
+touchScript.src = '/touch-scroll.js';
+touchScript.onload = function() { if (window.installAceTouchInertia) window.installAceTouchInertia(editor); };
+document.head.appendChild(touchScript);
 window.addEventListener('DOMContentLoaded', function() {
     updateFontSize();
     var mode = '__MODE__';

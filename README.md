@@ -1,10 +1,10 @@
-# APK Editor Plus v1.10.0.306
+# APK Editor Plus v1.10.0.307
 
 [![Сборка](https://github.com/stroy13/test_mod/actions/workflows/build.yml/badge.svg)](https://github.com/stroy13/test_mod/actions/workflows/build.yml)
 
 Полноценный форк Android-приложения **APK Editor Plus** (`ru.apkeditor.plus`)
 с собственными исправлениями и развитием кодовой базы. Актуальная версия —
-**306** / **1.10.0.306**, история изменений — в [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
+**307** / **1.10.0.307**, история изменений — в [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
 Проект собирается штатным Gradle: `:apkEditorPlus:assembleDebug` →
 `apkEditorPlus/build/outputs/apk/debug/apkEditorPlus-debug.apk`.
@@ -15,7 +15,7 @@
 | Параметр | Значение |
 |---|---|
 | Package / applicationId | `ru.apkeditor.plus` |
-| versionCode / versionName | `306` / `1.10.0.306` (см. [`docs/CHANGELOG.md`](docs/CHANGELOG.md)) |
+| versionCode / versionName | `307` / `1.10.0.307` (см. [`docs/CHANGELOG.md`](docs/CHANGELOG.md)) |
 | minSdk / targetSdk / compileSdk | 26 / 37 / 37 |
 | Gradle / AGP | 9.8.2 / 9.5.1 |
 | JDK | 17 |
@@ -153,7 +153,7 @@ applicationId уже давно `ru.apkeditor.plus`. Начиная с 186 мо�
 текстового файла, в том числе для smali; неизвестные форматы открываются как
 обычный текст без подсветки. Чтобы длинная строка не зависала при разборе,
 строки длиннее 8192 символов отображаются без подсветки, но остаются редактируемыми.
-Длинные строки визуально переносятся по ширине редактора без изменения переносов в файле.
+Длинные строки визуально переносятся по ширине редактора без изменения переносов в файле. Быстрый свайп по тексту продолжает прокрутку по инерции; новое касание её останавливает.
 Редактируются только текстовые файлы в UTF-8.
 Кнопка «← Назад» на телефоне возвращает из редактора к списку, затем — на
 уровень выше; из папки также доступна ссылка «Назад / Up». Бинарные файлы (например, `.dex`) нельзя редактировать

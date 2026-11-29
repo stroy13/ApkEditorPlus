@@ -22,6 +22,8 @@ async function main() {
   fs.writeFileSync(path.join(folder, 'syntax.smali'), '.class public Lexample/Test;\n# comment\n.method public test()V\n    const-string v0, "Hello"\n    invoke-static {v0}, Lfoo/Bar;->go()V\n    goto :cond_0\n:cond_0\n    const/4 v1, 0x1\n.end method\n');
   const wrapOriginal = '.class public L' + 'long/path/'.repeat(45) + 'Example;\n';
   fs.writeFileSync(path.join(folder, 'wrap.smali'), wrapOriginal);
+  const scrollOriginal = '.line 1\n'.repeat(5000);
+  fs.writeFileSync(path.join(folder, 'scroll.smali'), scrollOriginal);
   fs.writeFileSync(path.join(folder, 'sample.XML'), '<manifest><application /></manifest>\n');
   fs.writeFileSync(path.join(folder, 'sample.json'), '{"enabled": true, "count": 3}\n');
   fs.writeFileSync(path.join(folder, 'sample.yaml'), 'name: value\nenabled: true\n');
@@ -190,6 +192,67 @@ async function main() {
     await wrapContext.close();
     console.log('Soft wrap, resizing and unchanged saved line breaks OK');
 
+    // Use CDP touch events, not synthetic DOM events, so Ace receives a real
+    // mobile drag. A quick release should continue scrolling; another touch
+    // and touch cancellation must stop it without changing the document.
+    const flingContext = await browser.newContext({ viewport: { width: 393, height: 800 }, isMobile: true, hasTouch: true });
+    const flingPage = await flingContext.newPage();
+    await flingPage.goto(url);
+    await flingPage.locator('#sidebar').getByText(dirName, { exact: true }).tap();
+    await flingPage.locator('#sidebar').getByText('scroll.smali', { exact: true }).tap();
+    await flingPage.waitForFunction(() => window.webEditor && webEditor.$apkTouchInertia);
+    const client = await flingContext.newCDPSession(flingPage);
+    const box = await flingPage.locator('#web-editor').boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height * .75;
+    const sendTouch = async (type, position) => client.send('Input.dispatchTouchEvent', {
+      type, touchPoints: position === null ? [] : [{ x, y: position, radiusX: 2, radiusY: 2, force: 1, id: 0 }]
+    });
+    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    await sendTouch('touchStart', y);
+    for (const distance of [60, 120, 180]) { await delay(30); await sendTouch('touchMove', y - distance); }
+    const during = await flingPage.evaluate(() => webEditor.session.getScrollTop());
+    await sendTouch('touchEnd', null);
+    await flingPage.waitForFunction(value => webEditor.session.getScrollTop() > value + 20, during);
+    assert.equal(await flingPage.evaluate(() => webEditor.session.getValue()), scrollOriginal);
+    assert(await flingPage.locator('#btn_save').isDisabled());
+    await sendTouch('touchStart', y); // Holding a new touch stops momentum immediately.
+    const stopped = await flingPage.evaluate(() => webEditor.session.getScrollTop());
+    await delay(150);
+    assert(Math.abs((await flingPage.evaluate(() => webEditor.session.getScrollTop())) - stopped) < 1);
+    await sendTouch('touchEnd', null);
+    await sendTouch('touchStart', y);
+    for (const distance of [50, 100]) { await delay(30); await sendTouch('touchMove', y - distance); }
+    await sendTouch('touchCancel', null);
+    const cancelled = await flingPage.evaluate(() => webEditor.session.getScrollTop());
+    await delay(150);
+    assert(Math.abs((await flingPage.evaluate(() => webEditor.session.getScrollTop())) - cancelled) < 1);
+    // A long press followed by a drag is left to selection rather than inertia.
+    await sendTouch('touchStart', y);
+    await delay(400);
+    for (const distance of [50, 100]) { await delay(30); await sendTouch('touchMove', y - distance); }
+    await sendTouch('touchEnd', null);
+    const longPress = await flingPage.evaluate(() => webEditor.session.getScrollTop());
+    await delay(150);
+    assert(Math.abs((await flingPage.evaluate(() => webEditor.session.getScrollTop())) - longPress) < 1);
+    await flingPage.locator('#web-editor').tap({ position: { x: box.width / 2, y: box.height / 2 } });
+    await flingPage.keyboard.insertText('# edited');
+    assert(await flingPage.locator('#btn_save').isEnabled());
+    assert((await flingPage.evaluate(() => webEditor.session.getValue())).includes('# edited'));
+    // The direct (standalone) editor receives the same enhancement.
+    flingPage.once('dialog', dialog => dialog.accept());
+    await flingPage.goto(root + '/readFile?path=' + encodeURIComponent(dirName + '/scroll.smali'));
+    await flingPage.waitForFunction(() => window.editor && editor.$apkTouchInertia);
+    const directBox = await flingPage.locator('#editor').boundingBox();
+    const directY = directBox.y + directBox.height * .75;
+    await sendTouch('touchStart', directY);
+    for (const distance of [60, 120, 180]) { await delay(30); await sendTouch('touchMove', directY - distance); }
+    const directDuring = await flingPage.evaluate(() => editor.session.getScrollTop());
+    await sendTouch('touchEnd', null);
+    await flingPage.waitForFunction(value => editor.session.getScrollTop() > value + 20, directDuring);
+    assert.equal(await flingPage.evaluate(() => editor.session.getValue()), scrollOriginal);
+    await flingContext.close();
+    console.log('Touch fling inertia, stop/cancel, long press, editing and standalone OK');
+
     // Real Ace modules and tokenizers are used for representative text formats.
     const syntaxContext = await browser.newContext();
     const syntaxPage = await syntaxContext.newPage();
@@ -228,7 +291,7 @@ async function main() {
     syntaxPage.once('dialog', dialog => dialog.accept());
     // Standalone links also retain the font control and detect JSON syntax.
     await syntaxPage.goto(root + '/readFile?path=' + encodeURIComponent(dirName + '/sample.json'));
-    await syntaxPage.waitForFunction(() => editor.session.getMode().$id === 'ace/mode/json');
+    await syntaxPage.waitForFunction(() => editor.session.getMode().$id === 'ace/mode/json' && editor.$apkTouchInertia);
     await syntaxPage.locator('#font-smaller').click();
     assert.equal(await syntaxPage.locator('#font-size').innerText(), '14 px');
     const directText = '{"saved":"' + 'x'.repeat(500) + '"}\n';
@@ -241,6 +304,18 @@ async function main() {
     assert.equal(fs.readFileSync(path.join(folder, 'sample.json'), 'utf8'), directText);
     await syntaxContext.close();
     console.log('Syntax modes and highlighted tokens for XML, JSON, YAML, Gradle, Markdown and Smali OK');
+
+    const noTouchContext = await browser.newContext({ viewport: { width: 393, height: 850 }, isMobile: true, hasTouch: true });
+    const noTouchPage = await noTouchContext.newPage();
+    await noTouchPage.route('**/touch-scroll.js', route => route.abort());
+    await noTouchPage.goto(url);
+    await noTouchPage.locator('#sidebar').getByText(dirName, { exact: true }).tap();
+    await noTouchPage.locator('#sidebar').getByText('scroll.smali', { exact: true }).tap();
+    await noTouchPage.locator('.ace_content').waitFor();
+    await noTouchPage.evaluate(() => webEditor.insert('# test\n'));
+    assert(await noTouchPage.locator('#btn_save').isEnabled());
+    await noTouchContext.close();
+    console.log('Editor still works if touch enhancement fails to load OK');
 
     // Navigation and mobile controls must not depend on loading Ace. If the
     // editor library fails, the user can return to files and retry.
