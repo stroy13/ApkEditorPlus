@@ -37,6 +37,12 @@ public class HttpServerSecurityTest {
                 }
             }
         }
+        File mobileAssets = new File("httpServer/src/main/assets/web");
+        if (!mobileAssets.isDirectory()) mobileAssets = new File("src/main/assets/web");
+        for (String name : new String[]{"index.htm", "filetree.htm", "editor.htm", "right.htm"}) {
+            Files.copy(new File(mobileAssets, name).toPath(), new File(web, name).toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
         server = new HttpServer(web.getPath(), project.getPath(), 0);
         server.start();
         String url = server.getServiceURL();
@@ -210,6 +216,25 @@ public class HttpServerSecurityTest {
         }
     }
 
+    @Test public void mobileInterfaceIsServedAndUnsupportedBinaryHasAnExplanation() throws Exception {
+        String index = body(request("/", "GET", cookie));
+        assertTrue(index.contains("width=device-width"));
+        assertTrue(index.contains("showTree()"));
+        assertTrue(index.contains("showEditor()"));
+        assertTrue(index.contains("encodeURIComponent(path)"));
+        String tree = body(request("/filetree.htm", "GET", cookie));
+        assertTrue(tree.contains("window.parent.openFile(node.id)"));
+        assertTrue(tree.contains("min-height: 42px"));
+        assertTrue(new File(project, "empty-folder").mkdir());
+        JsonArray entries = JsonParser.parseString(body(request("/listFiles", "GET", cookie))).getAsJsonArray();
+        assertTrue(entries.get(0).getAsJsonObject().get("is_directory").getAsBoolean());
+        assertEquals("empty-folder", entries.get(0).getAsJsonObject().get("name").getAsString());
+        Files.write(new File(project, "classes.dex").toPath(), new byte[]{0x64, 0x65, 0x78});
+        String unsupported = body(request("/readFile?path=classes.dex", "GET", cookie));
+        assertTrue(unsupported.contains("classes.dex"));
+        assertTrue(unsupported.contains("нельзя открыть как текст"));
+    }
+
     @Test public void preservesContentAndEscapesFilenames() throws Exception {
         String name = "файл & \"quote\".txt";
         String text = "\n&amp; <script>привет</script>\r\n";
@@ -225,6 +250,7 @@ public class HttpServerSecurityTest {
         assertFalse(editor.contains("<script>привет</script>"));
         assertTrue(editor.contains("X-Apkeditor-Csrf"));
         assertTrue(editor.contains("Your edits are still open"));
-        assertTrue(body(request("/filetree.htm", "GET", cookie)).contains("encodeURIComponent(node.id)"));
+        assertTrue(body(request("/filetree.htm", "GET", cookie)).contains("window.parent.openFile(node.id)"));
+        assertTrue(body(request("/", "GET", cookie)).contains("encodeURIComponent(path)"));
     }
 }

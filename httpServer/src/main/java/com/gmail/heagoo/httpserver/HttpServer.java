@@ -167,8 +167,7 @@ public class HttpServer extends NanoHTTPD {
 
                 File file = new File(filePath);
                 if ("/filetree.htm".equals(uri) && file.isFile()) {
-                    String html = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)
-                            .replace("\"readFile?path=\" + node.id", "\"readFile?path=\" + encodeURIComponent(node.id)");
+                    String html = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
                     return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html);
                 }
                 if (file.isFile()) {
@@ -359,11 +358,11 @@ public class HttpServer extends NanoHTTPD {
                 "</style>\n" +
                 "</head>\n" +
                 "<body>\n" +
-                "<div id=\"tip\"><center>Cannot open " + escapeHtml(relativePath) +
-                "</center></div>\n" +
+                "<div id=\"tip\"><center>Этот формат нельзя открыть как текст: " + escapeHtml(relativePath) +
+                "<br>Cannot open this format as text.</center></div>\n" +
                 "</body>\n" +
                 "</html>";
-        return newFixedLengthResponse(Response.Status.OK, "text/html", html);
+        return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html);
     }
 
     private Response showImage(String relativePath) {
@@ -513,6 +512,7 @@ public class HttpServer extends NanoHTTPD {
         node.put("name", f.getName());
         node.put("id", subPath + f.getName());
         node.put("load_on_demand", f.isDirectory());
+        node.put("is_directory", f.isDirectory());
         sb.append(JSON.toJson(node));
     }
 

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>APK Editor Plus</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font: 16px system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; background: #20262c; color: #f1f4f8; }
+    header { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px;
+             background: #18212c; border-bottom: 1px solid #3b4855; }
+    header strong { flex: 1; padding-left: 6px; font-size: 16px; }
+    button { min-height: 42px; padding: 8px 14px; border: 1px solid #687c90;
+             border-radius: 6px; color: inherit; background: #2b3b4b; font: inherit; cursor: pointer; }
+    main { display: flex; flex: 1; min-height: 0; }
+    #sidebar { width: 300px; min-width: 200px; max-width: 40%; border: 0; background: #f4f7fa; }
+    #content { flex: 1; min-width: 0; border: 0; background: white; }
+    @media (max-width: 700px) {
+      #sidebar, #content { max-width: none; width: 100%; flex: 1; }
+      body.show-tree #content, body.show-editor #sidebar { display: none; }
+    }
+  </style>
+</head>
+<body class="show-tree">
+  <header>
+    <strong>APK Editor Plus</strong>
+    <button type="button" id="files" onclick="showTree()">Файлы / Files</button>
+    <button type="button" id="editor" onclick="showEditor()">Редактор / Editor</button>
+  </header>
+  <main>
+    <iframe src="filetree.htm" id="sidebar" title="Файлы / Files"></iframe>
+    <iframe src="right.htm" id="content" title="Редактор / Editor"></iframe>
+  </main>
+  <script>
+    function showTree() { document.body.className = 'show-tree'; }
+    function showEditor() { document.body.className = 'show-editor'; }
+    function openFile(path) {
+      document.getElementById('content').src = '/readFile?path=' + encodeURIComponent(path);
+      showEditor();
+    }
+  </script>
+</body>
+</html>

@@ -52,18 +52,29 @@ public class HttpServiceManager {
         if (binder == null) {
             InputStream input = null;
             OutputStream output = null;
-            File httpDir = new File(activity.getFilesDir(), "http_server");
-            if (!httpDir.exists()) {
+            // A new directory ensures upgraded installations do not keep the old web UI.
+            File httpDir = new File(activity.getFilesDir(), "http_server_mobile_v1");
+            File ready = new File(httpDir, ".ready");
+            if (!ready.isFile()) {
                 try {
+                    // Retry a previous interrupted extraction instead of serving partial assets.
+                    com.gmail.heagoo.common.FileUtil.deleteAll(httpDir);
                     input = activity.getAssets().open("http.zip");
                     File tmpFile = new File(activity.getFilesDir(), "http.zip");
                     output = new FileOutputStream(tmpFile);
                     IOUtils.copy(input, output);
                     output.close();
                     output = null;
-                    httpDir.mkdir();
+                    if (!httpDir.mkdir()) throw new java.io.IOException("Cannot create web assets directory");
                     ZipUtil.unzip(tmpFile.getPath(), httpDir.getPath());
                     tmpFile.delete();
+                    for (String name : new String[]{"index.htm", "filetree.htm", "editor.htm", "right.htm"}) {
+                        try (InputStream asset = activity.getAssets().open("web/" + name);
+                             OutputStream target = new FileOutputStream(new File(httpDir, name))) {
+                            IOUtils.copy(asset, target);
+                        }
+                    }
+                    if (!ready.createNewFile()) throw new java.io.IOException("Cannot mark web assets ready");
                 } catch (Exception e) {
                     try { com.gmail.heagoo.common.FileUtil.deleteAll(httpDir); } catch (Exception ignored) { }
                     Toast.makeText(activity, "Init Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
