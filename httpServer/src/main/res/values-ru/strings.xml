@@ -10,4 +10,7 @@
     <string name="web_server_diagnostics">Диагностика сервера</string>
     <string name="web_server_diagnostics_running">Проверяем сервер…</string>
     <string name="web_server_copy_report">Скопировать отчёт</string>
+    <string name="web_server_notification_channel">Сервер веб-редактора</string>
+    <string name="web_server_notification_title">Веб-редактор работает</string>
+    <string name="web_server_notification_text">Остановите сервер в APK Editor Plus, когда закончите работу.</string>
 </resources>

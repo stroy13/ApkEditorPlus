@@ -10,4 +10,7 @@
     <string name="web_server_diagnostics">Diagnose server</string>
     <string name="web_server_diagnostics_running">Checking server…</string>
     <string name="web_server_copy_report">Copy report</string>
+    <string name="web_server_notification_channel">Web editor server</string>
+    <string name="web_server_notification_title">Web editor is running</string>
+    <string name="web_server_notification_text">Stop the server from APK Editor Plus when finished.</string>
 </resources>

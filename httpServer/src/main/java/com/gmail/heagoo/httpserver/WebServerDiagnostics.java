@@ -1,10 +1,12 @@
 package com.gmail.heagoo.httpserver;
 
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.Proxy;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
-import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /** Local, opt-in diagnostics. Do not include URLs, tokens, paths or response bodies in the report. */
@@ -13,7 +15,7 @@ final class WebServerDiagnostics {
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
 
     static String collect(String privateUrl) {
-        StringBuilder report = new StringBuilder("Диагностика веб-сервера / Web server diagnostics v1\n");
+        StringBuilder report = new StringBuilder("Диагностика веб-сервера / Web server diagnostics v2\n");
         threadSnapshot(report, "До проверки / Before probes");
         try {
             URI uri = new URI(privateUrl);
@@ -22,11 +24,10 @@ final class WebServerDiagnostics {
                     || query == null || !query.matches("token=[0-9a-f]{64}")) {
                 report.append("Неверные параметры сервера / Invalid server parameters\n");
             } else {
-                String origin = "http://" + uri.getHost() + ":" + uri.getPort();
                 String cookie = "apkeditor_session=" + query.substring(6);
-                probe(report, "Вход / Sign-in", origin + "/?" + query, null);
-                probe(report, "Корень / Root", origin + "/", cookie);
-                probe(report, "Список / Folder", origin + "/filetree.htm", cookie);
+                probe(report, "Вход / Sign-in", uri, "/?" + query, null);
+                probe(report, "Корень / Root", uri, "/", cookie);
+                probe(report, "Список / Folder", uri, "/filetree.htm", cookie);
             }
         } catch (Exception error) {
             report.append("Проверка не запущена / Probe failed: ").append(error.getClass().getSimpleName()).append('\n');
@@ -36,36 +37,67 @@ final class WebServerDiagnostics {
         return report.toString();
     }
 
-    private static void probe(StringBuilder report, String label, String url, String cookie) {
-        HttpURLConnection connection = null;
+    // Android's cleartext policy can reject HttpURLConnection before a local
+    // server is contacted. A raw socket tests the same HTTP listener without
+    // changing the application's global network-security policy.
+    private static void probe(StringBuilder report, String label, URI uri, String path, String cookie) {
         long start = System.nanoTime();
-        String stage = "connect/headers";
-        try {
-            connection = (HttpURLConnection) new URL(url).openConnection(Proxy.NO_PROXY);
-            connection.setConnectTimeout(TIMEOUT_MS);
-            connection.setReadTimeout(TIMEOUT_MS);
-            connection.setInstanceFollowRedirects(false);
-            connection.setRequestProperty("Connection", "close");
-            if (cookie != null) connection.setRequestProperty("Cookie", cookie);
-            int status = connection.getResponseCode();
-            stage = "body";
-            InputStream input = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
-            int total = 0;
-            if (input != null) try (InputStream in = input) {
-                byte[] buffer = new byte[4096];
-                int count;
-                while (total < MAX_RESPONSE_BYTES && (count = in.read(buffer, 0, Math.min(buffer.length, MAX_RESPONSE_BYTES - total))) != -1) {
-                    total += count;
+        String stage = "connect";
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(uri.getHost(), uri.getPort()), TIMEOUT_MS);
+            socket.setSoTimeout(TIMEOUT_MS);
+            stage = "write";
+            String request = "GET " + path + " HTTP/1.1\r\nHost: " + uri.getHost() + ":" + uri.getPort()
+                    + "\r\nConnection: close\r\n" + (cookie == null ? "" : "Cookie: " + cookie + "\r\n") + "\r\n";
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+            stage = "headers";
+            BufferedInputStream input = new BufferedInputStream(socket.getInputStream());
+            String first = readHeaderLine(input);
+            String[] parts = first.split(" ", 3);
+            if (parts.length < 2 || !parts[0].startsWith("HTTP/")) throw new java.io.IOException();
+            int status = Integer.parseInt(parts[1]);
+            long contentLength = -1;
+            int headerBytes = first.length();
+            while (true) {
+                String header = readHeaderLine(input);
+                headerBytes += header.length();
+                if (headerBytes > 16384) throw new java.io.IOException();
+                if (header.isEmpty()) break;
+                if (header.regionMatches(true, 0, "Content-Length:", 0, 15)) {
+                    contentLength = Long.parseLong(header.substring(15).trim());
                 }
+            }
+            stage = "body";
+            int total = 0;
+            byte[] buffer = new byte[4096];
+            int limit = (int) Math.min(MAX_RESPONSE_BYTES, contentLength < 0 ? MAX_RESPONSE_BYTES : contentLength);
+            while (total < limit) {
+                int count = input.read(buffer, 0, Math.min(buffer.length, limit - total));
+                if (count == -1) {
+                    if (contentLength >= 0 && total < limit) throw new java.io.EOFException();
+                    break;
+                }
+                total += count;
             }
             report.append(label).append(": HTTP ").append(status).append(", ").append(total).append(" bytes")
                     .append(total == MAX_RESPONSE_BYTES ? " (limit)" : "");
         } catch (Exception error) {
             report.append(label).append(": ").append(stage).append(" / ").append(error.getClass().getSimpleName());
         } finally {
-            if (connection != null) connection.disconnect();
             report.append(", ").append((System.nanoTime() - start) / 1000000).append(" ms\n");
         }
+    }
+
+    private static String readHeaderLine(BufferedInputStream input) throws java.io.IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int c;
+        while ((c = input.read()) != -1 && c != '\n') {
+            if (out.size() >= 8192) throw new java.io.IOException();
+            if (c != '\r') out.write(c);
+        }
+        if (c == -1) throw new java.io.EOFException();
+        return new String(out.toByteArray(), StandardCharsets.US_ASCII);
     }
 
     private static void threadSnapshot(StringBuilder report, String title) {

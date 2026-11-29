@@ -105,9 +105,21 @@ public class HttpServiceManager {
             Intent intent = new Intent(activity, HttpService.class);
             ActivityUtil.attachParam(intent, "httpDirectory", httpDir.getPath());
             ActivityUtil.attachParam(intent, "projectDirectory", projectDirectory);
-            activity.startService(intent);
-            activity.bindService(intent, new MyServiceConnection(activity), Context.BIND_AUTO_CREATE);
+            try {
+                activity.startForegroundService(intent);
+                activity.bindService(intent, new MyServiceConnection(activity), Context.BIND_AUTO_CREATE);
+            } catch (RuntimeException failure) {
+                activity.stopService(intent);
+                showDialog(activity, null);
+            }
         } else {
+            if (binder.getURL() == null) {
+                // A foreground-service timeout or a stopped listener leaves a
+                // bound service object behind; start a fresh service on demand.
+                stopWebService(activity);
+                startConfirmed(activity, projectDirectory);
+                return;
+            }
             binder.setProjectDirectory(projectDirectory);
             String strURL = binder.getURL();
             showDialog(activity, strURL);

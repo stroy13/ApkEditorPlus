@@ -445,8 +445,8 @@ public class HttpServerSecurityTest {
             String url = blockedServer.getServiceURL();
             String report = WebServerDiagnostics.collect(url);
             assertTrue(report, report.contains("Sign-in: HTTP 303"));
-            assertTrue(report, report.contains("Root: connect/headers / SocketTimeoutException"));
-            assertTrue(report, report.contains("Folder: connect/headers / SocketTimeoutException"));
+            assertTrue(report, report.contains("Root: headers / SocketTimeoutException"));
+            assertTrue(report, report.contains("Folder: headers / SocketTimeoutException"));
             assertTrue(report, report.contains("renderFileNavigation"));
             assertFalse(report.contains(url));
             assertFalse(report.contains(url.substring(url.indexOf("token=") + 6)));
@@ -454,6 +454,22 @@ public class HttpServerSecurityTest {
             unblock.countDown();
             blockedServer.stop();
         }
+    }
+
+    @Test public void webServiceIsForegroundAndCanBeStoppedWithoutOpeningBrowser() throws Exception {
+        File root = new File("httpServer/src/main/java/com/gmail/heagoo/httpserver");
+        if (!root.isDirectory()) root = new File("src/main/java/com/gmail/heagoo/httpserver");
+        String service = new String(Files.readAllBytes(new File(root, "HttpService.java").toPath()), StandardCharsets.UTF_8);
+        String manager = new String(Files.readAllBytes(new File(root, "HttpServiceManager.java").toPath()), StandardCharsets.UTF_8);
+        File manifestFile = new File("apkEditorPlus/src/main/AndroidManifest.xml");
+        if (!manifestFile.isFile()) manifestFile = new File("../apkEditorPlus/src/main/AndroidManifest.xml");
+        String manifest = new String(Files.readAllBytes(manifestFile.toPath()), StandardCharsets.UTF_8);
+        assertTrue(manager.contains("activity.startForegroundService(intent)"));
+        assertTrue(service.contains("startInForeground();"));
+        assertTrue(service.contains("FOREGROUND_SERVICE_TYPE_DATA_SYNC"));
+        assertTrue(service.contains("public void onTimeout(int startId, int foregroundServiceType)"));
+        assertTrue(service.contains("stopForeground(true)"));
+        assertTrue(manifest.contains("android:name=\"com.gmail.heagoo.httpserver.HttpService\" android:exported=\"false\" android:foregroundServiceType=\"dataSync\""));
     }
 
     @Test public void dialogOpensBrowserOnlyAfterButtonPress() throws Exception {

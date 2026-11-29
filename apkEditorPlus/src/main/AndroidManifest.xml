@@ -156,7 +156,7 @@
         <activity android:name="com.gmail.heagoo.pngeditor.PngEditActivity"/>
         <activity android:name="com.gmail.heagoo.pngeditor.HelpActivity"/>
         <service android:exported="false" android:foregroundServiceType="dataSync" android:name="com.gmail.heagoo.apkeditor.ApkComposeService"/>
-        <service android:name="com.gmail.heagoo.httpserver.HttpService"/>
+        <service android:name="com.gmail.heagoo.httpserver.HttpService" android:exported="false" android:foregroundServiceType="dataSync"/>
         <provider android:authorities="ru.apkeditor.plus.fileprovider" android:exported="false" android:grantUriPermissions="true" android:name="androidx.core.content.FileProvider">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/filepaths"/>
         </provider>
