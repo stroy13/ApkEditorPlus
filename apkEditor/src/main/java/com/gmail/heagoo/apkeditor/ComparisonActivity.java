@@ -128,9 +128,24 @@ public final class ComparisonActivity extends ThemedActivity implements FileSele
         help.setText("?");
         help.setMinWidth(0);
         help.setMinimumWidth(0);
-        actions.addView(this.go, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        actions.addView(this.swap, new LinearLayout.LayoutParams(dp(112.0f), -2));
-        actions.addView(help, new LinearLayout.LayoutParams(dp(48.0f), -2));
+        int actionBackground = com.gmail.heagoo.apkeditor.base.R.drawable.comparison_action_background;
+        this.go.setBackgroundResource(actionBackground);
+        this.swap.setBackgroundResource(actionBackground);
+        help.setBackgroundResource(actionBackground);
+        this.go.setBackgroundTintList(null);
+        this.swap.setBackgroundTintList(null);
+        help.setBackgroundTintList(null);
+        actions.setClipChildren(false);
+        actions.setClipToPadding(false);
+        int actionGap = dp(4.0f);
+        LinearLayout.LayoutParams compareParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
+        compareParams.setMargins(0, 0, actionGap, 0);
+        LinearLayout.LayoutParams swapParams = new LinearLayout.LayoutParams(dp(112.0f), -2);
+        swapParams.setMargins(0, 0, actionGap, 0);
+        LinearLayout.LayoutParams helpParams = new LinearLayout.LayoutParams(dp(48.0f), -2);
+        actions.addView(this.go, compareParams);
+        actions.addView(this.swap, swapParams);
+        actions.addView(help, helpParams);
         linearLayout.addView(actions);
         this.summary = new TextView(this);
         this.summary.setTextSize(12.0f);
@@ -263,6 +278,10 @@ public final class ComparisonActivity extends ThemedActivity implements FileSele
         if (this.busy) {
             return;
         }
+        if (this.left == null || this.right == null) {
+            this.status.setText("Выберите оба объекта, чтобы поменять их местами.");
+            return;
+        }
         String tmp = this.left;
         this.left = this.right;
         this.right = tmp;
@@ -340,10 +359,12 @@ public final class ComparisonActivity extends ThemedActivity implements FileSele
     public void updateLabels() {
         this.leftLabel.setText("Первый: " + (this.left == null ? "не выбран" : this.left));
         this.rightLabel.setText("Второй: " + (this.right != null ? this.right : "не выбран"));
-        if (!this.busy && this.swap != null) {
-            // Swapping an incomplete pair is a no-op; do not present it as an
-            // available action on the empty start screen.
-            this.swap.setEnabled(this.left != null && this.right != null);
+        updateSwapState();
+    }
+
+    private void updateSwapState() {
+        if (this.swap != null) {
+            this.swap.setEnabled(!this.busy && this.left != null && this.right != null);
         }
     }
 

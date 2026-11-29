@@ -247,12 +247,20 @@ public class Document implements Serializable {
     }
 
     public SyntaxSnapshot syntaxSnapshot(String text, BooleanSupplier cancelled) {
-        return SyntaxSnapshot.parse(text, this.mTokenMarker, new SyntaxSnapshot.Color() {
+        SyntaxSnapshot.Color colors = new SyntaxSnapshot.Color() {
             @Override
             public final int color(Token token) {
                 return Document.this.m378lambda$syntaxSnapshot$0$comgmailheagooneweditorDocument(token);
             }
-        }, cancelled);
+        };
+        // Some Android XML/SAX implementations reject the bundled jEdit mode
+        // even though the editor can still render the file. Keep smali usable
+        // with a deterministic line tokenizer instead of silently showing a
+        // completely white document.
+        if ("smali.xml".equals(this.syntaxName)) {
+            return SmaliSyntaxFallback.parse(text, colors, cancelled);
+        }
+        return SyntaxSnapshot.parse(text, this.mTokenMarker, colors, cancelled);
     }
 
     public void syntaxHighlight(EditText textEditor, int start, int end, int lstart, int lend, boolean change, Context context) {
@@ -304,8 +312,39 @@ public class Document implements Serializable {
         }
     }
 
+    public void applySyntaxSnapshot(Spannable spannable, SyntaxSnapshot snapshot) {
+        clearSyntaxHighlighting(spannable, 0, spannable.length());
+        if (snapshot == null) {
+            return;
+        }
+        for (SyntaxSnapshot.Line line : snapshot.lines) {
+            for (SyntaxSnapshot.Span span : line.spans) {
+                int start = Math.max(0, span.start);
+                int end = Math.min(spannable.length(), span.end);
+                if (end > start) {
+                    setSpan(spannable, new SyntaxHighlightSpan(span.color), start, end, 33);
+                }
+            }
+        }
+    }
+
+    private void highlightSmaliSpannable(Spannable spannable) {
+        applySyntaxSnapshot(spannable, syntaxSnapshot(spannable.toString(),
+                new BooleanSupplier() {
+                    @Override
+                    public boolean getAsBoolean() {
+                        return false;
+                    }
+                }));
+    }
+
     public void syntaxHighlight(EditText textEditor) {
         try {
+            Spannable spannable = textEditor.getText();
+            if ("smali.xml".equals(this.syntaxName)) {
+                highlightSmaliSpannable(spannable);
+                return;
+            }
             if (this.mTokenMarker == null) {
                 if (this.clearNext) {
                     clearSyntaxHighlighting(textEditor);
@@ -313,7 +352,6 @@ public class Document implements Serializable {
                 this.clearNext = false;
                 return;
             }
-            Spannable spannable = textEditor.getText();
             String[] lines = spannable.toString().split("\n");
             Segment segment = new Segment();
             TokenMarker.LineContext lastTokenType = null;
