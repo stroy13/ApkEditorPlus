@@ -136,10 +136,9 @@
 <string name="web_server_address_unavailable">Сервер запущен, но получить подходящий сетевой адрес не удалось.</string>
 <string name="web_server_browser_unavailable">Не удалось открыть браузер. Используйте адрес, указанный в окне.</string>
 <string name="web_server_open_browser">Открыть в браузере</string>
-<string name="web_server_security_note">Сервер работает без пароля и позволяет редактировать файлы. Используйте только доверенную сеть.</string>
+<string name="web_server_security_note">Сервер работает по незашифрованному HTTP. Используйте только доверенную сеть и не передавайте ссылку посторонним.</string>
 <string name="web_server_start_failed">Не удалось запустить веб-сервер.</string>
-<string name="web_server_started">"Веб-сервер запущен. Откройте:
-%s"</string>
+<string name="web_server_started">Веб-редактор запущен. Откройте личную ссылку на устройстве в той же сети:\n%s\nHTTP не шифруется. Используйте только доверенную сеть и не передавайте ссылку посторонним.</string>
 <string name="width">Ширина</string>
 
     <string name="cancel">Отмена</string>

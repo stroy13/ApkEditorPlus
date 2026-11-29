@@ -18,7 +18,7 @@ import android.widget.Toast;
 import com.gmail.heagoo.apkeditor.ProcessingDialog;
 import com.gmail.heagoo.apkeditor.base.R;
 import com.gmail.heagoo.common.AppListOrder;
-import com.gmail.heagoo.common.CommandRunner;
+import com.gmail.heagoo.common.FileUtil;
 import com.gmail.heagoo.common.RandomUtil;
 import com.gmail.heagoo.common.SDCard;
 import com.gmail.heagoo.common.ThemeRegistry;
@@ -568,8 +568,8 @@ public class SettingActivity extends ThemedPreferenceActivity implements Prefere
                 @Override
                 public void process() throws Exception {
                     SettingActivity.this.cleanSdcard();
-                    CommandRunner cr = new CommandRunner();
-                    cr.runCommand("rm -rf " + path + "/decoded\nrm -rf " + path + "/temp", (String[]) null, 8000);
+                    FileUtil.deleteWithin(new File(path), "decoded");
+                    FileUtil.deleteWithin(new File(path), "temp");
                 }
 
                 @Override
@@ -582,53 +582,16 @@ public class SettingActivity extends ThemedPreferenceActivity implements Prefere
         return false;
     }
 
-    protected void cleanSdcard() {
-        File f = new File(SDCard.getEditorDirectory());
-        if (!f.exists() || !f.isDirectory()) {
-            return;
-        }
-        String[] keepingFolders = {"backups", ".projects"};
-        File[] subfiles = f.listFiles();
-        if (subfiles != null) {
-            for (File subfile : subfiles) {
-                if (subfile.isDirectory()) {
-                    boolean bKeep = false;
-                    String folder = subfile.getName();
-                    int length = keepingFolders.length;
-                    int i = 0;
-                    while (true) {
-                        if (i >= length) {
-                            break;
-                        }
-                        String keepDir = keepingFolders[i];
-                        if (!folder.equals(keepDir)) {
-                            i++;
-                        } else {
-                            bKeep = true;
-                            break;
-                        }
-                    }
-                    if (!bKeep) {
-                        cleanDirectory(subfile);
-                        subfile.delete();
-                    }
-                } else {
-                    subfile.delete();
-                }
-            }
-        }
-    }
-
-    protected void cleanDirectory(File dir) {
-        File[] subfiles = dir.listFiles();
-        if (subfiles != null) {
-            for (File f : subfiles) {
-                if (f.isDirectory()) {
-                    cleanDirectory(f);
-                    f.delete();
-                } else {
-                    f.delete();
-                }
+    protected void cleanSdcard() throws java.io.IOException {
+        File root = new File(SDCard.getEditorDirectory());
+        if (!root.exists()) return;
+        if (!root.isDirectory()) throw new java.io.IOException("Not a directory: " + root);
+        File[] children = root.listFiles();
+        if (children == null) throw new java.io.IOException("Cannot list directory: " + root);
+        for (File child : children) {
+            String name = child.getName();
+            if (!"backups".equals(name) && !".projects".equals(name)) {
+                FileUtil.deleteWithin(root, name);
             }
         }
     }
