@@ -3592,7 +3592,11 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
     private void translateLocally(String qualifier) {
         String targetName = qualifier;
         for (int i = 0; i < PossibleLanguages.codes.length; i++) {
-            if (PossibleLanguages.codes[i].equals(qualifier)) { targetName = PossibleLanguages.languages[i]; break; }
+            if (PossibleLanguages.codes[i].equals(qualifier)) {
+                targetName = TranslationLanguageOptions.displayName(qualifier, PossibleLanguages.languages[i],
+                        getResources().getConfiguration().getLocales().get(0));
+                break;
+            }
         }
         String sourceName = useLocalTranslation && googleSourceLanguage != null
                 ? java.util.Locale.forLanguageTag(googleSourceLanguage).getDisplayName(java.util.Locale.getDefault())
