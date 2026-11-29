@@ -20,6 +20,8 @@ async function main() {
   fs.mkdirSync(path.join(folder, 'second-folder'));
   fs.writeFileSync(path.join(folder, 'second.smali'), '.class public LSecond;\n');
   fs.writeFileSync(path.join(folder, 'syntax.smali'), '.class public Lexample/Test;\n# comment\n.method public test()V\n    const-string v0, "Hello"\n    invoke-static {v0}, Lfoo/Bar;->go()V\n    goto :cond_0\n:cond_0\n    const/4 v1, 0x1\n.end method\n');
+  const wrapOriginal = '.class public L' + 'long/path/'.repeat(45) + 'Example;\n';
+  fs.writeFileSync(path.join(folder, 'wrap.smali'), wrapOriginal);
   fs.writeFileSync(path.join(folder, 'sample.XML'), '<manifest><application /></manifest>\n');
   fs.writeFileSync(path.join(folder, 'sample.json'), '{"enabled": true, "count": 3}\n');
   fs.writeFileSync(path.join(folder, 'sample.yaml'), 'name: value\nenabled: true\n');
@@ -156,6 +158,38 @@ async function main() {
     await narrowContext.close();
     console.log('Back button, nested folders and narrow mobile header OK');
 
+    // Soft wrap uses the available viewport width, never modifies the file,
+    // and recalculates when the screen width or font size changes.
+    const wrapContext = await browser.newContext({ viewport: { width: 320, height: 750 }, isMobile: true, hasTouch: true });
+    const wrapPage = await wrapContext.newPage();
+    await wrapPage.goto(url);
+    await wrapPage.locator('#sidebar').getByText(dirName, { exact: true }).tap();
+    await wrapPage.locator('#sidebar').getByText('wrap.smali', { exact: true }).tap();
+    await wrapPage.locator('#file-status').getByText(dirName + '/wrap.smali', { exact: true }).waitFor();
+    const wrapInfo = () => wrapPage.evaluate(() => ({
+      enabled: webEditor.session.getUseWrapMode(), rows: webEditor.session.getRowLength(0),
+      text: webEditor.session.getValue(), limit: webEditor.session.getWrapLimit()
+    }));
+    let narrow = await wrapInfo();
+    assert(narrow.enabled && narrow.rows > 1);
+    assert.equal(narrow.text, wrapOriginal);
+    await wrapPage.setViewportSize({ width: 650, height: 750 });
+    await wrapPage.waitForFunction(limit => webEditor.session.getWrapLimit() > limit, narrow.limit);
+    const wider = await wrapInfo();
+    assert(wider.rows < narrow.rows);
+    assert.equal(wider.text, wrapOriginal);
+    await wrapPage.locator('#font-larger').tap();
+    await wrapPage.waitForFunction(limit => webEditor.session.getWrapLimit() < limit, wider.limit);
+    assert.equal((await wrapInfo()).text, wrapOriginal);
+    const wrapEdited = wrapOriginal.replace('Example;', 'Edited;');
+    await wrapPage.evaluate(value => webEditor.session.setValue(value), wrapEdited);
+    const wrapSave = wrapPage.waitForResponse(response => response.url() === root + '/saveFile' && response.request().method() === 'POST');
+    await wrapPage.locator('#btn_save').tap();
+    assert.equal((await wrapSave).status(), 200);
+    assert.equal(fs.readFileSync(path.join(folder, 'wrap.smali'), 'utf8'), wrapEdited);
+    await wrapContext.close();
+    console.log('Soft wrap, resizing and unchanged saved line breaks OK');
+
     // Real Ace modules and tokenizers are used for representative text formats.
     const syntaxContext = await browser.newContext();
     const syntaxPage = await syntaxContext.newPage();
@@ -197,8 +231,10 @@ async function main() {
     await syntaxPage.waitForFunction(() => editor.session.getMode().$id === 'ace/mode/json');
     await syntaxPage.locator('#font-smaller').click();
     assert.equal(await syntaxPage.locator('#font-size').innerText(), '14 px');
-    const directText = '{"saved":true}\n';
+    const directText = '{"saved":"' + 'x'.repeat(500) + '"}\n';
     await syntaxPage.evaluate(value => editor.session.setValue(value), directText);
+    assert(await syntaxPage.evaluate(() => editor.session.getUseWrapMode() && editor.session.getRowLength(0) > 1));
+    assert.equal(await syntaxPage.evaluate(() => editor.session.getValue()), directText);
     const directSave = syntaxPage.waitForResponse(response => response.url() === root + '/saveFile' && response.request().method() === 'POST');
     await syntaxPage.locator('#btn_save').click();
     assert.equal((await directSave).status(), 200);

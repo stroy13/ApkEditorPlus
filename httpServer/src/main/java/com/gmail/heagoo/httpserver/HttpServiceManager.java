@@ -53,7 +53,7 @@ public class HttpServiceManager {
             InputStream input = null;
             OutputStream output = null;
             // A new directory ensures upgraded installations do not keep the old web UI.
-            File httpDir = new File(activity.getFilesDir(), "http_server_mobile_v7");
+            File httpDir = new File(activity.getFilesDir(), "http_server_mobile_v8");
             File ready = new File(httpDir, ".ready");
             if (!ready.isFile()) {
                 try {

@@ -289,6 +289,8 @@
       var editor = ace.edit('web-editor');
       editor.setFontSize(fontSize + 'px');
       editor.session.setUseWorker(false);
+      // Visual wrapping follows the editor width without changing file contents.
+      editor.session.setUseWrapMode(true);
       editor.setTheme('ace/theme/tomorrow_night');
       editor.session.on('change', function() {
         if (!settingText) { revision++; dirty = true; saveButton.disabled = saving; }

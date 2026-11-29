@@ -16,7 +16,8 @@ node httpServer/src/test/browser/web-editor.cjs
 ```
 
 The test covers direct and cross-site link opening, the fallback login form,
-phone touch navigation, the Back button and returning to parent folders, preservation of
+phone touch navigation, soft wrapping at different widths and font sizes without changing saved line breaks,
+the Back button and returning to parent folders, preservation of
 unsaved edits while browsing folders, script-independent links, blocked fragment
 requests, font controls and persistence, actual syntax tokens for multiple file types,
 navigation with the editor library blocked, timed-out folder loads, retries, bounded file loading, errors with unsaved edits, editing and saving. The private URL grants access to the project: use

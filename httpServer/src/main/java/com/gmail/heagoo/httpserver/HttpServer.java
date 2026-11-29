@@ -561,6 +561,7 @@ public class HttpServer extends NanoHTTPD {
                             "<script src=\"src-min-noconflict/ace.js\" type=\"text/javascript\" charset=\"utf-8\"></script>\n" +
                             "<script>\n" +
                             "    var editor = ace.edit(\"editor\");\n" +
+                            "    editor.session.setUseWrapMode(true);\n" +
                             "    editor.setTheme(\"ace/theme/dreamweaver\");\n" +
                             "    editor.session.setMode(\"ace/mode/__MODE__\");\n" +
                             "</script>\n" +
