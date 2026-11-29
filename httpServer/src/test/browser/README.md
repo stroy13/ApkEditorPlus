@@ -14,7 +14,8 @@ node httpServer/src/test/browser/web-editor.cjs
 ```
 
 The test covers direct and cross-site link opening, the fallback login form,
-phone touch navigation, returning to parent folders, protection against losing
-unsaved edits, script-independent folder/file links, editing and saving. The private URL grants access to the project: use a test token and do
-not share it. This tests mobile viewport/touch emulation and desktop Chromium,
+phone touch navigation, returning to parent folders, preservation of
+unsaved edits while browsing folders, script-independent links, blocked fragment
+requests, editing and saving. The private URL grants access to the project: use
+a test token and do not share it. This tests mobile viewport/touch emulation and desktop Chromium,
 not an Android device or Firefox.

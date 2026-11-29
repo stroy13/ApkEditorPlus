@@ -34,7 +34,7 @@ async function main() {
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(url, { waitUntil: 'networkidle' });
       assert.equal(page.url(), root + '/'); // Token is removed after automatic sign-in.
-      const tree = page.frameLocator('#sidebar');
+      const tree = page.locator('#sidebar');
       const activate = locator => mobile ? locator.tap() : locator.click();
       await activate(tree.getByText(dirName, { exact: true }));
       await activate(tree.getByText('empty-folder', { exact: true }));
@@ -50,11 +50,8 @@ async function main() {
       await editorFrame.evaluate(value => editor.session.setValue(value), text);
       if (mobile) {
         await activate(page.getByRole('button', { name: 'Файлы / Files' }));
-        let warning = false;
-        page.once('dialog', async dialog => { warning = dialog.type() === 'beforeunload'; await dialog.dismiss(); });
         await activate(tree.getByText('Назад / Up', { exact: true }));
-        await page.waitForTimeout(200);
-        assert(warning, 'Unsaved edits must be confirmed before leaving');
+        await tree.getByText(dirName, { exact: true }).waitFor();
         await activate(page.getByRole('button', { name: 'Редактор / Editor' }));
         assert.equal(await editorFrame.evaluate(() => editor.session.getValue()), text);
       }
@@ -62,20 +59,44 @@ async function main() {
       await activate(editor.locator('#btn_save'));
       assert.equal((await saving).status(), 200);
       assert.equal(fs.readFileSync(fullPath, 'utf8'), text);
-      if (mobile) await activate(page.getByRole('button', { name: 'Файлы / Files' }));
+      if (mobile) {
+        await activate(page.getByRole('button', { name: 'Файлы / Files' }));
+        await activate(tree.getByText(dirName, { exact: true }));
+      }
       await activate(tree.getByText('Назад / Up', { exact: true }));
       await tree.getByText(dirName, { exact: true }).waitFor();
       assert.deepEqual(errors, []);
       console.log((mobile ? 'Mobile' : 'Desktop') + ': automatic sign-in, navigation, edit and save OK');
       await context.close();
     }
+    // If fragment fetch fails, native top-level links still show the folder
+    // rather than leaving a blank frame.
+    const fallback = await browser.newContext();
+    const fallbackPage = await fallback.newPage();
+    await fallbackPage.route('**/filetree.htm*', route => route.abort());
+    await fallbackPage.goto(url);
+    const fallbackTree = fallbackPage.locator('#sidebar');
+    await fallbackTree.getByText(dirName, { exact: true }).click();
+    await fallbackTree.getByText('empty-folder', { exact: true }).waitFor();
+    assert(fallbackPage.url().includes('?node='));
+    await fallbackTree.getByText('empty-folder', { exact: true }).click();
+    await fallbackTree.getByText('Папка пуста / Empty folder', { exact: true }).waitFor();
+    await fallbackTree.getByText('Назад / Up', { exact: true }).click();
+    await fallbackTree.getByText(fileName, { exact: true }).waitFor();
+    assert(await fallbackTree.locator('nav').isVisible());
+    console.log('Folder navigation with blocked fragment requests OK');
+    await fallback.close();
+
     // Directory and file links still navigate when scripts are disabled.
     // On a phone the user can switch to the editor after re-enabling scripts.
     const noJs = await browser.newContext({ javaScriptEnabled: false });
     const noJsPage = await noJs.newPage();
     await noJsPage.goto(url);
-    const noJsTree = noJsPage.frameLocator('#sidebar');
+    const noJsTree = noJsPage.locator('#sidebar');
     await noJsTree.getByText(dirName, { exact: true }).click();
+    await noJsTree.getByText('empty-folder', { exact: true }).click();
+    await noJsTree.getByText('Папка пуста / Empty folder', { exact: true }).waitFor();
+    await noJsTree.getByText('Назад / Up', { exact: true }).click();
     await noJsTree.getByText(fileName, { exact: true }).click();
     await noJsPage.waitForFunction(() => {
       const frame = document.getElementById('content');
@@ -96,7 +117,7 @@ async function main() {
       document.body.appendChild(link);
     }, url);
     await crossPage.getByText('Open editor', { exact: true }).click();
-    await crossPage.frameLocator('#sidebar').getByText(dirName, { exact: true }).waitFor();
+    await crossPage.locator('#sidebar').getByText(dirName, { exact: true }).waitFor();
     assert.equal(crossPage.url(), root + '/');
     console.log('Cross-site automatic sign-in OK');
     await crossContext.close();
@@ -109,7 +130,7 @@ async function main() {
     const login = page.waitForResponse(response => response.url() === root + '/login' && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Войти / Sign in' }).click();
     assert.equal((await login).status(), 303);
-    await page.frameLocator('#sidebar').getByText(dirName, { exact: true }).waitFor();
+    await page.locator('#sidebar').getByText(dirName, { exact: true }).waitFor();
     console.log('Manual sign-in OK');
     await context.close();
   } finally {

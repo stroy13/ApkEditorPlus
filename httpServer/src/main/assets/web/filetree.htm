@@ -1,27 +1,5 @@
 <!doctype html>
 <html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; font: 16px system-ui, sans-serif; background: #f4f7fa; color: #172633; }
-    nav { padding: 8px; }
-    .location { padding: 8px 10px; overflow-wrap: anywhere; font-weight: bold; }
-    a.entry { display: flex; align-items: center; min-height: 48px; padding: 9px 10px;
-      text-decoration: none; color: #173a50; border-bottom: 1px solid #dae2e9;
-      -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-    a.entry:focus-visible { outline: 2px solid #4169ad; outline-offset: -2px; }
-    a.entry:active { background: #cfdeec; }
-    .icon { width: 30px; flex: none; color: #456986; }
-    .name { min-width: 0; overflow-wrap: anywhere; }
-    .empty { padding: 12px; }
-  </style>
-</head>
-<body>
-<nav aria-label="Файлы / Files">
-  <div class="location">__LOCATION__</div>
-  __ENTRIES__
-</nav>
-</body>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Файлы / Files</title></head>
+<body>__FILE_NAV__</body>
 </html>

@@ -221,9 +221,11 @@ public class HttpServerSecurityTest {
         assertTrue(index.contains("width=device-width"));
         assertTrue(index.contains("showTree()"));
         assertTrue(index.contains("showEditor()"));
-        assertTrue(index.contains("encodeURIComponent(path)"));
+        assertTrue(index.contains("data-tree-url"));
+        assertTrue(index.contains("id=\"sidebar\""));
+        assertFalse(index.contains("<iframe src=\"/filetree.htm"));
         String tree = body(request("/filetree.htm", "GET", cookie));
-        assertTrue(tree.contains("min-height: 48px"));
+        assertTrue(index.contains("min-height: 48px"));
         assertFalse(tree.contains("tree.jquery.js"));
         assertTrue(new File(project, "empty-folder").mkdir());
         JsonArray entries = JsonParser.parseString(body(request("/listFiles", "GET", cookie))).getAsJsonArray();
@@ -260,10 +262,11 @@ public class HttpServerSecurityTest {
         assertTrue(nested.contains("__ENTRIES__ &amp; &lt;folder&gt;"));
         assertTrue(nested.contains("/readFile?path=" + enc(dirName + "/" + fileName)));
         assertTrue(nested.contains("__LOCATION__ &amp; &quot;test&quot;.txt"));
-        assertTrue(nested.contains("target=\"_top\" href=\"/\""));
+        assertTrue(nested.contains("data-tree-url=\"/filetree.htm\" href=\"/\""));
         String index = body(request("/?node=" + enc(dirName), "GET", cookie));
-        assertTrue(index.contains("src=\"/filetree.htm?node=" + enc(dirName) + "\""));
-        assertFalse(index.contains("__BROWSER_URL__"));
+        assertTrue(index.contains("__ENTRIES__ &amp; &lt;folder&gt;"));
+        assertTrue(index.contains("__LOCATION__ &amp; &quot;test&quot;.txt"));
+        assertFalse(index.contains("__FILE_NAV__"));
         assertEquals(404, status(request("/?node=" + enc("../"), "GET", cookie)));
         assertFalse(nested.contains("<folder>"));
         assertEquals(404, status(request("/filetree.htm?node=" + enc("../"), "GET", cookie)));
@@ -289,6 +292,6 @@ public class HttpServerSecurityTest {
         assertTrue(listing.contains("target=\"content\""));
         assertTrue(listing.contains("&amp; &quot;quote&quot;.txt"));
         assertEquals(404, status(request("/filetree.htm?node=..", "GET", cookie)));
-        assertTrue(body(request("/", "GET", cookie)).contains("encodeURIComponent(path)"));
+        assertTrue(body(request("/", "GET", cookie)).contains("data-tree-url"));
     }
 }

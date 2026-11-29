@@ -14,7 +14,18 @@
     button { min-height: 42px; padding: 8px 14px; border: 1px solid #687c90;
              border-radius: 6px; color: inherit; background: #2b3b4b; font: inherit; cursor: pointer; }
     main { display: flex; flex: 1; min-height: 0; }
-    #sidebar { width: 300px; min-width: 200px; max-width: 40%; border: 0; background: #f4f7fa; }
+    #sidebar { width: 300px; min-width: 200px; max-width: 40%; overflow: auto;
+               background: #f4f7fa; color: #172633; }
+    #sidebar nav { padding: 8px; }
+    #sidebar .location { padding: 8px 10px; overflow-wrap: anywhere; font-weight: bold; }
+    #sidebar a.entry { display: flex; align-items: center; min-height: 48px; padding: 9px 10px;
+      text-decoration: none; color: #173a50; border-bottom: 1px solid #dae2e9;
+      -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+    #sidebar a.entry:focus-visible { outline: 2px solid #4169ad; outline-offset: -2px; }
+    #sidebar a.entry:active { background: #cfdeec; }
+    #sidebar .icon { width: 30px; flex: none; color: #456986; }
+    #sidebar .name { min-width: 0; overflow-wrap: anywhere; }
+    #sidebar .empty { padding: 12px; }
     #content { flex: 1; min-width: 0; border: 0; background: white; }
     @media (max-width: 700px) {
       header strong { display: none; }
@@ -31,16 +42,41 @@
     <button type="button" id="editor" onclick="showEditor()">Редактор / Editor</button>
   </header>
   <main>
-    <iframe src="__BROWSER_URL__" id="sidebar" title="Файлы / Files"></iframe>
+    <div id="sidebar">__FILE_NAV__</div>
     <iframe src="right.htm" name="content" id="content" title="Редактор / Editor"></iframe>
   </main>
   <script>
     function showTree() { document.body.className = 'show-tree'; }
     function showEditor() { document.body.className = 'show-editor'; }
-    function openFile(path) {
-      document.getElementById('content').src = '/readFile?path=' + encodeURIComponent(path);
-      showEditor();
-    }
+    // Folder navigation uses real links as a fallback. When fetch is available,
+    // replace only the list so an open editor and its unsaved text stay intact.
+    var sidebar = document.getElementById('sidebar');
+    var lastFolderRequest = 0;
+    sidebar.addEventListener('click', function(event) {
+      var link = event.target.closest('a[data-tree-url]');
+      if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey
+          || event.shiftKey || event.altKey || !window.fetch || !window.DOMParser) return;
+      event.preventDefault();
+      var sequence = ++lastFolderRequest;
+      var destination = link.href;
+      fetch(link.getAttribute('data-tree-url'), { credentials: 'same-origin', cache: 'no-store' })
+        .then(function(response) {
+          if (!response.ok) throw new Error('Cannot load folder');
+          return response.text();
+        }).then(function(html) {
+          if (sequence !== lastFolderRequest) return;
+          var parsed = new DOMParser().parseFromString(html, 'text/html');
+          var nav = parsed.querySelector('nav');
+          if (!nav) throw new Error('Invalid folder response');
+          var previous = sidebar.querySelector('nav');
+          if (!previous) throw new Error('Missing folder list');
+          sidebar.replaceChild(document.importNode(nav, true), previous);
+          try { history.replaceState(null, '', destination); } catch (ignored) {}
+          sidebar.scrollTop = 0;
+        }).catch(function() {
+          if (sequence === lastFolderRequest) window.location.href = destination;
+        });
+    });
   </script>
 </body>
 </html>

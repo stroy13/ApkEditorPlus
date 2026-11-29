@@ -478,70 +478,72 @@ public class HttpServer extends NanoHTTPD {
     private Response showIndex(File template, Map<String, String> params) throws IOException {
         String node = params.get("node");
         if (node == null) node = "";
-        try {
-            if (!resolveProjectFile(node).isDirectory()) return notFound();
-        } catch (IOException e) {
-            return notFound();
-        }
-        String treeUrl = node.isEmpty() ? "/filetree.htm" : "/filetree.htm?node=" + urlEncode(node);
+        String navigation = renderFileNavigation(node);
+        if (navigation == null) return notFound();
         String source = new String(Files.readAllBytes(template.toPath()), StandardCharsets.UTF_8);
-        if (!source.contains("__BROWSER_URL__")) return reject(Response.Status.INTERNAL_ERROR, "Invalid browser template");
-        return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8",
-                source.replace("__BROWSER_URL__", escapeHtml(treeUrl)));
+        int slot = source.indexOf("__FILE_NAV__");
+        if (slot < 0) return reject(Response.Status.INTERNAL_ERROR, "Invalid browser template");
+        String html = source.substring(0, slot) + navigation + source.substring(slot + "__FILE_NAV__".length());
+        return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html);
     }
 
-    /** Native links work for touch and keyboard, independently of tree-widget JavaScript. */
     private Response browseFiles(File template, Map<String, String> params) throws IOException {
         String node = params.get("node");
         if (node == null) node = "";
+        String navigation = renderFileNavigation(node);
+        if (navigation == null) return notFound();
+        String source = new String(Files.readAllBytes(template.toPath()), StandardCharsets.UTF_8);
+        int slot = source.indexOf("__FILE_NAV__");
+        if (slot < 0) return reject(Response.Status.INTERNAL_ERROR, "Invalid file browser template");
+        String html = source.substring(0, slot) + navigation + source.substring(slot + "__FILE_NAV__".length());
+        return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html);
+    }
+
+    /** Server-rendered native links are usable even without JavaScript. */
+    private String renderFileNavigation(String node) throws IOException {
         File dir;
         try {
             dir = resolveProjectFile(node);
         } catch (IOException e) {
-            return notFound();
+            return null;
         }
-        if (!dir.isDirectory()) return notFound();
+        if (!dir.isDirectory()) return null;
         File[] files = dir.listFiles();
-        if (files == null) return reject(Response.Status.INTERNAL_ERROR, "Cannot list directory");
+        if (files == null) throw new IOException("Cannot list directory");
         List<File> sorted = Arrays.asList(files);
         Collections.sort(sorted, new FileComparator());
         StringBuilder entries = new StringBuilder();
+        entries.append("<nav aria-label=\"Файлы / Files\"><div class=\"location\">")
+                .append(escapeHtml(node.isEmpty() ? "Проект / Project" : node)).append("</div>");
         if (!node.isEmpty()) {
             int slash = node.lastIndexOf('/');
             String parent = slash < 0 ? "" : node.substring(0, slash);
-            // Navigate the top-level page rather than relying on frame-local
-            // navigation when returning to the parent folder.
-            String parentUrl = parent.isEmpty() ? "/" : "/?node=" + urlEncode(parent);
-            entries.append("<a class=\"entry\" target=\"_top\" href=\"")
-                    .append(escapeHtml(parentUrl))
-                    .append("\"><span class=\"icon\">←</span><span class=\"name\">Назад / Up</span></a>");
+            appendFolderLink(entries, parent, "Назад / Up", "←");
         }
         for (File child : sorted) {
             String path = node.isEmpty() ? child.getName() : node + "/" + child.getName();
-            boolean directory = child.isDirectory();
-            String href = (directory ? "/filetree.htm?node=" : "/readFile?path=") + urlEncode(path);
-            entries.append("<a class=\"entry\" href=\"").append(escapeHtml(href)).append("\"");
-            if (!directory) {
-                // The link still opens in the named frame if scripting is disabled.
-                entries.append(" target=\"content\" onclick=\"try { parent.showEditor(); } catch (e) {}\"");
+            if (child.isDirectory()) {
+                appendFolderLink(entries, path, child.getName(), "▸");
+            } else {
+                entries.append("<a class=\"entry\" href=\"/readFile?path=")
+                        .append(escapeHtml(urlEncode(path)))
+                        .append("\" target=\"content\" onclick=\"try { parent.showEditor(); } catch (e) {}\">")
+                        .append("<span class=\"icon\" aria-hidden=\"true\">•</span><span class=\"name\">")
+                        .append(escapeHtml(child.getName())).append("</span></a>");
             }
-            entries.append("><span class=\"icon\" aria-hidden=\"true\">")
-                    .append(directory ? "▸" : "•")
-                    .append("</span><span class=\"name\">")
-                    .append(escapeHtml(child.getName())).append("</span></a>");
         }
         if (sorted.isEmpty()) entries.append("<p class=\"empty\">Папка пуста / Empty folder</p>");
-        String source = new String(Files.readAllBytes(template.toPath()), StandardCharsets.UTF_8);
-        int locationSlot = source.indexOf("__LOCATION__");
-        int entriesSlot = source.indexOf("__ENTRIES__");
-        if (locationSlot < 0 || entriesSlot < locationSlot + "__LOCATION__".length()) {
-            return reject(Response.Status.INTERNAL_ERROR, "Invalid file browser template");
-        }
-        String html = source.substring(0, locationSlot)
-                + escapeHtml(node.isEmpty() ? "Проект / Project" : node)
-                + source.substring(locationSlot + "__LOCATION__".length(), entriesSlot)
-                + entries + source.substring(entriesSlot + "__ENTRIES__".length());
-        return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html);
+        return entries.append("</nav>").toString();
+    }
+
+    private void appendFolderLink(StringBuilder entries, String path, String label, String icon) {
+        String encoded = urlEncode(path);
+        String href = path.isEmpty() ? "/" : "/?node=" + encoded;
+        String fragment = path.isEmpty() ? "/filetree.htm" : "/filetree.htm?node=" + encoded;
+        entries.append("<a class=\"entry\" data-tree-url=\"").append(escapeHtml(fragment))
+                .append("\" href=\"").append(escapeHtml(href))
+                .append("\"><span class=\"icon\" aria-hidden=\"true\">").append(icon)
+                .append("</span><span class=\"name\">").append(escapeHtml(label)).append("</span></a>");
     }
 
     private Response listFiles(Map<String, String> params) {

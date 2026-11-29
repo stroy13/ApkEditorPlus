@@ -632,7 +632,7 @@ Note: this is the original historical text; this edition does support signing."<
     
     <string name="lab_smali_notice_asset">smali-NOTICE</string>
     
-    <string name="lab_strings_preview">Strings can be edited now; project files are still loading.</string>
+    <string name="lab_strings_preview">Strings ready.\nFiles loading.</string>
     
     <string name="odex_confirm">Replace the installed app’s ODEX cache? This requires ROOT and may break the target app. Make a backup first.</string>
     

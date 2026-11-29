@@ -563,7 +563,7 @@ APK Editor предназначен для пользователей Android, �
     
     <string name="lab_smali_notice_asset">smali-NOTICE-ru</string>
     
-    <string name="lab_strings_preview">Строки уже можно редактировать. Файлы проекта ещё загружаются.</string>
+    <string name="lab_strings_preview">Строки доступны.\nФайлы грузятся.</string>
     
     <string name="odex_confirm">Заменить ODEX-кеш установленного приложения? Требуется ROOT; приложение может перестать работать. Сначала сделайте резервную копию.</string>
     

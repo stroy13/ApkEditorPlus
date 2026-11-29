@@ -3003,7 +3003,7 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         }
         showStringList();
         setupClickListener();
-        Toast.makeText((Context) this, R.string.lab_strings_preview, 1).show();
+        Toast.makeText((Context) this, R.string.lab_strings_preview, Toast.LENGTH_LONG).show();
     }
 
     @Override // com.gmail.heagoo.apkeditor.ApkParseConsumer
