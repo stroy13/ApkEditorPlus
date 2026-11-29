@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.View;
@@ -69,6 +71,22 @@ public abstract class BaseAppActivity extends CustomizedLangActivity implements
         });
 
         this.keyworkEdit = (EditText) this.findViewById(R.id.et_keyword);
+        this.keyworkEdit.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (BaseAppActivity.this.adapter != null) {
+                    BaseAppActivity.this.searchKeyword(s.toString().trim(), false, false);
+                }
+            }
+        });
 
         // Find button
         this.findBtn = (Button) this.findViewById(R.id.btn_search);
@@ -93,6 +111,11 @@ public abstract class BaseAppActivity extends CustomizedLangActivity implements
     // To find all the matched apps
     @SuppressLint("DefaultLocale")
     protected void searchKeyword(String keyword) {
+        searchKeyword(keyword, true, true);
+    }
+
+    @SuppressLint("DefaultLocale")
+    private void searchKeyword(String keyword, boolean hideIme, boolean updateLastKeyword) {
         String targetKeyword = keyword.toLowerCase();
         List<AppInfo> selectedAppList = new ArrayList<AppInfo>();
         synchronized (displayAppList) {
@@ -110,14 +133,22 @@ public abstract class BaseAppActivity extends CustomizedLangActivity implements
         // appListView.dataChanged();
         adapter.notifyDataSetChanged();
 
-        // Hide Input Method
-        InputMethodManager inputMethodManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-        inputMethodManager.hideSoftInputFromWindow(BaseAppActivity.this
-                        .getCurrentFocus().getWindowToken(),
-                InputMethodManager.HIDE_NOT_ALWAYS);
+        // Hide Input Method only for the explicit button action. Live filtering
+        // must leave the keyboard open so the next character can be entered.
+        if (hideIme) {
+            InputMethodManager inputMethodManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            View focus = getCurrentFocus();
+            if (focus != null) {
+                inputMethodManager.hideSoftInputFromWindow(focus.getWindowToken(),
+                        InputMethodManager.HIDE_NOT_ALWAYS);
+            }
+        }
 
-        // Update last search keyword
-        lastSearchKeyword = keyword;
+        // Update last search keyword for explicit searches. Live filtering keeps
+        // the previous value so the button's empty-query behavior is unchanged.
+        if (updateLastKeyword) {
+            lastSearchKeyword = keyword;
+        }
     }
 
     @Override

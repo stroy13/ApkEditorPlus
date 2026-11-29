@@ -26,4 +26,26 @@ public class AutoCompleteLayoutTest {
             assertFalse(xml.contains("?android:textAppearanceMedium"));
         }
     }
+
+    @Test
+    public void autocompleteRowsInflateWithTheDropDownContext() throws Exception {
+        Path root = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
+        while (root != null && !Files.exists(root.resolve("settings.gradle"))) {
+            root = root.getParent();
+        }
+        assertNotNull(root);
+        String adapter = new String(Files.readAllBytes(root.resolve(
+                "apkEditor/src/main/java/com/gmail/heagoo/apkeditor/ac/AutoCompleteAdapter.java")),
+                StandardCharsets.UTF_8);
+        assertTrue(adapter.contains("parent != null ? parent.getContext() : this.ctx"));
+        String activity = new String(Files.readAllBytes(root.resolve(
+                "apkEditor/src/main/java/com/gmail/heagoo/apkeditor/ApkInfoActivity.java")),
+                StandardCharsets.UTF_8);
+        assertFalse(activity.contains("new AutoCompleteAdapter(getApplicationContext()"));
+        String extendedActivity = new String(Files.readAllBytes(root.resolve(
+                "apkEditor/src/main/java/com/gmail/heagoo/apkeditor/ApkInfoExActivity.java")),
+                StandardCharsets.UTF_8);
+        assertFalse(extendedActivity.contains(
+                "new AutoCompleteAdapter(ApkInfoExActivity.this.getApplicationContext()"));
+    }
 }

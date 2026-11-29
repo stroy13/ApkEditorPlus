@@ -292,6 +292,23 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
                 return false;
             }
         });
+        this.findText.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (s.length() > 0) {
+                    TextEditBigActivity.this.executeFindWrapAction(false);
+                    TextEditBigActivity.this.findText.requestFocus();
+                }
+            }
+        });
         this.replaceText.setOnKeyListener(new View.OnKeyListener() {
             @Override
             public boolean onKey(View v, int keyCode, KeyEvent event) {

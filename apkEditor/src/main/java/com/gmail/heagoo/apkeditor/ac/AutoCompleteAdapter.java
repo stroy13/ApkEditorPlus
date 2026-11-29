@@ -69,7 +69,8 @@ public class AutoCompleteAdapter extends BaseAdapter implements Filterable {
         ViewHolder viewHolder;
         String word = this.filteredData.get(position);
         if (convertView == null) {
-            convertView = LayoutInflater.from(this.ctx).inflate(R.layout.item_autocomplete, (ViewGroup) null);
+            Context layoutContext = parent != null ? parent.getContext() : this.ctx;
+            convertView = LayoutInflater.from(layoutContext).inflate(R.layout.item_autocomplete, (ViewGroup) null);
             viewHolder = new ViewHolder();
             viewHolder.filename = (TextView) convertView.findViewById(R.id.filename);
             convertView.setTag(viewHolder);

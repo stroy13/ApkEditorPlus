@@ -2,6 +2,8 @@ package com.gmail.heagoo.apkeditor;
 
 import android.app.Dialog;
 import android.os.AsyncTask;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.ContextMenu;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
@@ -13,6 +15,7 @@ import android.widget.LinearLayout;
 import android.widget.ListAdapter;
 import android.widget.ListView;
 import android.widget.TextView;
+import com.gmail.heagoo.apkeditor.ac.EditTextWithTip;
 import com.gmail.heagoo.apkeditor.base.R;
 import com.gmail.heagoo.neweditor.ParserRule;
 import java.io.File;
@@ -26,6 +29,10 @@ import java.util.Set;
 public class SearchFilenameDialog extends Dialog implements View.OnClickListener, ResSelectionChangeListener, AdapterView.OnItemClickListener, AdapterView.OnItemLongClickListener {
     WeakReference<ApkInfoActivity> activityRef;
     private boolean caseSensitive;
+    private EditTextWithTip etSearch;
+    private AsyncFolderSearchTask folderSearchTask;
+    private int searchGeneration;
+    private boolean initializingSearchInput;
     private Button closeBtn;
     private Button deleteBtn;
     private View doneMenu;
@@ -65,6 +72,7 @@ public class SearchFilenameDialog extends Dialog implements View.OnClickListener
         int resId = R.layout.dlg_filename_searchret;
         View view = LayoutInflater.from(apkInfoActivity).inflate(resId, (ViewGroup) null);
         this.titleTv = (TextView) view.findViewById(R.id.title);
+        this.etSearch = view.findViewById(R.id.et_search);
         this.selectionHeaderView = view.findViewById(R.id.res_header_selection);
         this.selectionTipTv = (TextView) view.findViewById(R.id.selection_tip);
         this.listView = (ListView) view.findViewById(R.id.file_list);
@@ -77,9 +85,74 @@ public class SearchFilenameDialog extends Dialog implements View.OnClickListener
         this.deleteBtn = (Button) view.findViewById(R.id.btn_delete);
         this.closeBtn.setOnClickListener(this);
         this.deleteBtn.setOnClickListener(this);
+        this.initializingSearchInput = true;
+        this.etSearch.setText(this.keyword);
+        this.etSearch.setSelection(this.etSearch.length());
+        this.etSearch.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!SearchFilenameDialog.this.initializingSearchInput) {
+                    SearchFilenameDialog.this.startFolderSearch(s.toString().trim());
+                }
+            }
+        });
+        this.initializingSearchInput = false;
         this.listView.setVisibility(4);
-        new AsyncFolderSearchTask(this.searchFolder, this.filenameList, this.keyword).execute(new Object[0]);
         setContentView(view);
+        startFolderSearch(this.keyword);
+    }
+
+    public boolean matchesSearch(String folder, List<String> files, boolean sensitive) {
+        return this.caseSensitive == sensitive
+                && this.searchFolder.equals(folder)
+                && this.filenameList.equals(files);
+    }
+
+    public void updateKeyword(String newKeyword) {
+        if (newKeyword == null) {
+            newKeyword = "";
+        }
+        if (this.etSearch != null && !newKeyword.equals(this.etSearch.getText().toString())) {
+            this.etSearch.setText(newKeyword);
+            this.etSearch.setSelection(this.etSearch.length());
+        } else {
+            startFolderSearch(newKeyword);
+        }
+    }
+
+    @Override
+    public void dismiss() {
+        this.searchGeneration++;
+        if (this.folderSearchTask != null) {
+            this.folderSearchTask.cancel(true);
+        }
+        super.dismiss();
+    }
+
+    private void startFolderSearch(String newKeyword) {
+        this.keyword = newKeyword;
+        int generation = ++this.searchGeneration;
+        if (this.folderSearchTask != null) {
+            this.folderSearchTask.cancel(true);
+        }
+        this.matchedFiles.clear();
+        this.listView.setVisibility(4);
+        this.searchingLayout.setVisibility(0);
+        if (newKeyword.isEmpty()) {
+            showMatchedFiles();
+            return;
+        }
+        this.folderSearchTask = new AsyncFolderSearchTask(
+                this.searchFolder, this.filenameList, newKeyword, generation);
+        this.folderSearchTask.executeOnExecutor(AsyncTask.SERIAL_EXECUTOR, new Object[0]);
     }
 
     public void showMatchedFiles() {
@@ -245,12 +318,16 @@ public class SearchFilenameDialog extends Dialog implements View.OnClickListener
         private List<String> filenameList;
         private String keyword;
         private String lowerCaseKeyword;
+        private int generation;
+        private ArrayList<String> matches = new ArrayList<>();
 
-        public AsyncFolderSearchTask(String folderPath, List<String> filenameList, String keyword) {
+        public AsyncFolderSearchTask(String folderPath, List<String> filenameList, String keyword,
+                int generation) {
             this.baseFolder = folderPath;
             this.filenameList = filenameList;
             this.keyword = keyword;
             this.lowerCaseKeyword = keyword.toLowerCase();
+            this.generation = generation;
         }
 
         private boolean fileMatches(String filename) {
@@ -263,13 +340,19 @@ public class SearchFilenameDialog extends Dialog implements View.OnClickListener
         }
 
         private void searchFolder(File folderFile) {
+            if (isCancelled()) {
+                return;
+            }
             File[] files = folderFile.listFiles();
             if (files != null) {
                 for (File f : files) {
+                    if (isCancelled()) {
+                        return;
+                    }
                     if (f.isDirectory()) {
                         searchFolder(f);
                     } else if (fileMatches(f.getName())) {
-                        SearchFilenameDialog.this.matchedFiles.add(f.getPath());
+                        this.matches.add(f.getPath());
                     }
                 }
             }
@@ -279,20 +362,28 @@ public class SearchFilenameDialog extends Dialog implements View.OnClickListener
         public List<String> doInBackground(Object... params) {
             File root = new File(this.baseFolder);
             for (String filename : this.filenameList) {
+                if (isCancelled()) {
+                    return this.matches;
+                }
                 File f = new File(root, filename);
                 if (f.exists()) {
                     if (f.isDirectory()) {
                         searchFolder(f);
                     } else if (fileMatches(filename)) {
-                        SearchFilenameDialog.this.matchedFiles.add(f.getPath());
+                        this.matches.add(f.getPath());
                     }
                 }
             }
-            return SearchFilenameDialog.this.matchedFiles;
+            return this.matches;
         }
 
         @Override
         public void onPostExecute(List<String> result) {
+            if (isCancelled() || this.generation != SearchFilenameDialog.this.searchGeneration) {
+                return;
+            }
+            SearchFilenameDialog.this.matchedFiles.clear();
+            SearchFilenameDialog.this.matchedFiles.addAll(result);
             SearchFilenameDialog.this.showMatchedFiles();
         }
     }

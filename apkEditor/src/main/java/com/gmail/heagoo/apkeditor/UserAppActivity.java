@@ -11,6 +11,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Message;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.ContextMenu;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
@@ -59,6 +61,7 @@ public class UserAppActivity extends CustomizedLangActivity implements AdapterVi
     private int appTypeIndex = 0;
     private int appOrderIndex = 0;
     private int scanGeneration;
+    private Thread scanThread;
     private MyHandler handler = new MyHandler(this);
     private List<AppInfo> allApps = new ArrayList();
 
@@ -159,6 +162,22 @@ public class UserAppActivity extends CustomizedLangActivity implements AdapterVi
         initAppList();
         this.keywordEdit = (EditText) findViewById(R.id.et_keyword);
         this.searchBtn = (Button) findViewById(R.id.btn_search);
+        this.keywordEdit.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (UserAppActivity.this.searchBtn.isEnabled()) {
+                    UserAppActivity.this.searchApp();
+                }
+            }
+        });
         this.searchBtn.setOnClickListener(this);
         findViewById(R.id.btn_close).setOnClickListener(this);
     }
@@ -170,17 +189,23 @@ public class UserAppActivity extends CustomizedLangActivity implements AdapterVi
     }
 
     private void reScanAppList() {
+        if (this.scanThread != null && this.scanThread.isAlive()) {
+            return;
+        }
         final int generation = ++this.scanGeneration;
         final int typeIndex = this.appTypeIndex;
         this.allApps.clear();
-        new Thread() {
+        this.scanThread = new Thread() {
             @Override
             public void run() {
                 List<AppInfo> appList = new ArrayList<>();
                 UserAppActivity.this.getAppList(appList, typeIndex);
-                UserAppActivity.this.handler.obtainMessage(0, generation, 0, appList).sendToTarget();
+                if (!isInterrupted() && generation == UserAppActivity.this.scanGeneration) {
+                    UserAppActivity.this.handler.obtainMessage(0, generation, 0, appList).sendToTarget();
+                }
             }
-        }.start();
+        };
+        this.scanThread.start();
     }
 
     protected void getAppList(List<AppInfo> appList) {
@@ -480,6 +505,9 @@ public class UserAppActivity extends CustomizedLangActivity implements AdapterVi
                 activity.allApps.clear();
                 activity.allApps.addAll(apps);
                 activity.showAppList(apps);
+                if (!activity.keywordEdit.getText().toString().trim().isEmpty()) {
+                    activity.searchApp();
+                }
             }
         }
     }

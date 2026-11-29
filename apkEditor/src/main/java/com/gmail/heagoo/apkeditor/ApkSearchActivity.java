@@ -3,7 +3,10 @@ package com.gmail.heagoo.apkeditor;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.AdapterView;
 import android.widget.ListAdapter;
 import android.widget.ListView;
@@ -17,12 +20,20 @@ import com.gmail.heagoo.neweditor.ParserRule;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 public class ApkSearchActivity extends CustomizedLangActivity implements AdapterView.OnItemClickListener, EditModeDialog.IEditModeSelected {
     private List<String> apkFileList = new ArrayList();
     private ApkListAdapter apkListAdapter;
     private String keyword;
     private String searchPath;
+    private EditText keywordEdit;
+    private ApkSearchThread searchThread;
+    private Future<?> searchFuture;
+    private final ExecutorService searchExecutor = Executors.newSingleThreadExecutor();
+    private int searchGeneration;
     private View searchingLayout;
     private TextView titleTV;
 
@@ -36,24 +47,82 @@ public class ApkSearchActivity extends CustomizedLangActivity implements Adapter
         Intent intent = getIntent();
         this.keyword = ActivityUtil.getParam(intent, "Keyword");
         this.searchPath = ActivityUtil.getParam(intent, "Path");
+        if (this.keyword == null) {
+            this.keyword = "";
+        }
         initView();
-        new ApkSearchThread().start();
+        startSearch(this.keyword);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (this.searchThread != null) {
+            this.searchThread.cancel();
+        }
+        if (this.searchFuture != null) {
+            this.searchFuture.cancel(true);
+        }
+        this.searchExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     private void initView() {
         this.titleTV = (TextView) findViewById(R.id.title);
+        this.keywordEdit = (EditText) findViewById(R.id.keyword_edit);
         this.searchingLayout = findViewById(R.id.searching_layout);
         ListView apkListView = (ListView) findViewById(R.id.listview_apkfiles);
         this.apkListAdapter = new ApkListAdapter(this);
         apkListView.setAdapter((ListAdapter) this.apkListAdapter);
         apkListView.setOnItemClickListener(this);
+        this.keywordEdit.setText(this.keyword);
+        this.keywordEdit.setSelection(this.keywordEdit.length());
+        this.keywordEdit.requestFocus();
+        this.keywordEdit.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                ApkSearchActivity.this.startSearch(s.toString().trim());
+            }
+        });
         setTitleText(0);
     }
 
-    public void foundApkFile(final String apkPath) {
+    private void startSearch(String newKeyword) {
+        this.keyword = newKeyword == null ? "" : newKeyword.trim();
+        int generation = ++this.searchGeneration;
+        if (this.searchThread != null) {
+            this.searchThread.cancel();
+        }
+        if (this.searchFuture != null) {
+            this.searchFuture.cancel(true);
+        }
+        this.apkFileList.clear();
+        this.apkListAdapter.clear();
+        this.apkListAdapter.notifyDataSetChanged();
+        setTitleText(0);
+        this.searchingLayout.setVisibility(0);
+        if (this.searchPath == null) {
+            this.searchingLayout.setVisibility(8);
+            return;
+        }
+        this.searchThread = new ApkSearchThread(generation, this.keyword);
+        this.searchFuture = this.searchExecutor.submit(this.searchThread);
+    }
+
+    public void foundApkFile(final int generation, final String apkPath) {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                if (generation != ApkSearchActivity.this.searchGeneration) {
+                    return;
+                }
                 ApkSearchActivity.this.apkFileList.add(apkPath);
                 ApkSearchActivity.this.setTitleText(ApkSearchActivity.this.apkFileList.size());
                 ApkSearchActivity.this.apkListAdapter.addApkFile(apkPath);
@@ -69,11 +138,13 @@ public class ApkSearchActivity extends CustomizedLangActivity implements Adapter
         this.titleTV.setText(title);
     }
 
-    public void apkSearchDone() {
+    public void apkSearchDone(final int generation) {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                ApkSearchActivity.this.searchingLayout.setVisibility(8);
+                if (generation == ApkSearchActivity.this.searchGeneration) {
+                    ApkSearchActivity.this.searchingLayout.setVisibility(8);
+                }
             }
         });
     }
@@ -118,28 +189,43 @@ public class ApkSearchActivity extends CustomizedLangActivity implements Adapter
         }
     }
 
-    class ApkSearchThread extends Thread {
-        String lcKey;
+    class ApkSearchThread implements Runnable {
+        private final int generation;
+        private final String lcKey;
+        private volatile boolean cancelled;
 
-        ApkSearchThread() {
-            this.lcKey = ApkSearchActivity.this.keyword.toLowerCase();
+        ApkSearchThread(int generation, String keyword) {
+            this.generation = generation;
+            this.lcKey = keyword.toLowerCase();
+        }
+
+        void cancel() {
+            this.cancelled = true;
         }
 
         @Override
         public void run() {
             searchInFolder(new File(ApkSearchActivity.this.searchPath));
-            ApkSearchActivity.this.apkSearchDone();
+            if (!this.cancelled) {
+                ApkSearchActivity.this.apkSearchDone(this.generation);
+            }
         }
 
         private void searchInFolder(File curDir) {
+            if (this.cancelled) {
+                return;
+            }
             File[] files = curDir.listFiles();
             if (files != null) {
                 List<File> dirList = new ArrayList<>();
                 for (File f : files) {
+                    if (this.cancelled) {
+                        return;
+                    }
                     if (f.isFile()) {
                         String fileName = f.getName();
                         if (fileName.endsWith(".apk") && fileName.toLowerCase().contains(this.lcKey)) {
-                            ApkSearchActivity.this.foundApkFile(f.getAbsolutePath());
+                            ApkSearchActivity.this.foundApkFile(this.generation, f.getAbsolutePath());
                         }
                     } else {
                         dirList.add(f);

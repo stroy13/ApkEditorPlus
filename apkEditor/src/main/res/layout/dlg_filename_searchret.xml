@@ -66,7 +66,7 @@
             android:minHeight="40dip"
             android:paddingLeft="4dip"
             android:text=""
-            android:textAppearance="?android:textAppearanceMedium"
+            android:textAppearance="?android:attr/textAppearanceMedium"
             android:textColor="?labAccent" />
     </FrameLayout>
 
@@ -74,6 +74,14 @@
         android:layout_width="match_parent"
         android:layout_height="1px"
         android:background="?labHeader" />
+
+    <com.gmail.heagoo.apkeditor.ac.EditTextWithTip
+        android:id="@+id/et_search"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/pls_input_keyword"
+        android:imeOptions="actionSearch|flagNoExtractUi"
+        android:singleLine="true" />
 
     <FrameLayout
         android:layout_width="match_parent"

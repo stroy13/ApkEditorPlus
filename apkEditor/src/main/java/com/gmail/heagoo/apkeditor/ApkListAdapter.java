@@ -84,6 +84,10 @@ public class ApkListAdapter extends BaseAdapter {
         notifyDataSetChanged();
     }
 
+    public void clear() {
+        this.fileList.clear();
+    }
+
     private static class ViewHolder {
         TextView desc1;
         TextView filename;

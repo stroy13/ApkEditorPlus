@@ -4,6 +4,8 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -233,7 +235,7 @@ public class ApkInfoExActivity extends ApkInfoActivity {
             AlertDialog.Builder builder = new AlertDialog.Builder(ApkInfoExActivity.this);
             builder.setTitle(R.string.search);
             builder.setMessage(R.string.pls_input_keyword);
-            AutoCompleteAdapter adapter = new AutoCompleteAdapter(ApkInfoExActivity.this.getApplicationContext(), "res_keywords");
+            AutoCompleteAdapter adapter = new AutoCompleteAdapter(ApkInfoExActivity.this, "res_keywords");
             LinearLayout linearLayout = new LinearLayout(ApkInfoExActivity.this);
             linearLayout.setOrientation(1);
             linearLayout.setLayoutParams(new ViewGroup.LayoutParams(-1, -2));
@@ -252,6 +254,28 @@ public class ApkInfoExActivity extends ApkInfoActivity {
             params2.setMargins(0, 8, 0, 32);
             filenameCb.setLayoutParams(params2);
             linearLayout.addView(filenameCb);
+            final AlertDialog[] searchDialog = new AlertDialog[1];
+            input.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                }
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                    String keyword = s.toString().trim();
+                    if (!keyword.isEmpty()) {
+                        if (searchDialog[0] != null) {
+                            searchDialog[0].dismiss();
+                        }
+                        ApkInfoExActivity.MenuClickListener.this.doSearchInSelectedItems(
+                                keyword, filenameCb.isChecked(), caseInsstCb.isChecked());
+                    }
+                }
+            });
             builder.setView(linearLayout);
             builder.setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
                 @Override
@@ -265,7 +289,7 @@ public class ApkInfoExActivity extends ApkInfoActivity {
                     ApkInfoExActivity.MenuClickListener.this.lambda$inputKeywordAndSearch$1(dialogInterface, i);
                 }
             });
-            builder.show();
+            searchDialog[0] = builder.show();
         }
 
         void m96x4383a907(EditTextWithTip input, CheckBox filenameCb, CheckBox caseInsstCb, DialogInterface dialog, int whichButton) {
@@ -297,7 +321,8 @@ public class ApkInfoExActivity extends ApkInfoActivity {
                 int index = it.next().intValue();
                 filenameList.add(records.get(index).fileName);
             }
-            ApkInfoExActivity.this.searchInResourceFiles(keyword, baseFolder, filenameList, bSearchName, !bCaseIsst);
+            ApkInfoExActivity.this.searchInResourceFiles(
+                    keyword, baseFolder, filenameList, bSearchName, !bCaseIsst, false);
         }
 
         private void showResourceInformation() {
