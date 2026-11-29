@@ -36,4 +36,8 @@
     <string name="file_browser_permission_required">Storage access is required. Tap here to request access.</string>
     <string name="file_browser_read_failed">Cannot read folder: %1$s\nCheck storage access or device restrictions. Tap to retry.</string>
     <string name="file_browser_empty">This folder is empty.</string>
+    <string name="resource_case_sensitive">Case: sensitive</string>
+    <string name="resource_case_insensitive">Case: insensitive</string>
+    <string name="resource_search_contents">Search: file contents</string>
+    <string name="resource_search_filenames">Search: file names</string>
 </resources>

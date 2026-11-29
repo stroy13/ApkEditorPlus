@@ -14,6 +14,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
@@ -23,6 +24,7 @@ import android.preference.PreferenceManager;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.ContextMenu;
 import android.view.MenuItem;
 import android.view.View;
@@ -1247,6 +1249,8 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         this.searchOptionImage = (ImageView) findViewById(R.id.imageview_text_check);
         this.searchOptionCase = (ImageView) findViewById(R.id.imageview_insensitive_check);
         updateSearchOption();
+        findViewById(R.id.menu_searchoptions).setOnClickListener(v -> reverseSearchOption());
+        findViewById(R.id.menu_caseinsensitive).setOnClickListener(v -> reverseSearchCaseSensitive());
         AutoCompleteTextView editView = (AutoCompleteTextView) findViewById(R.id.keyword_edit);
         this.strKeywordAdapter = new AutoCompleteAdapter(this, "string_keywords");
         editView.setAdapter(this.strKeywordAdapter);
@@ -1287,7 +1291,7 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         Toast.makeText((Context) this, R.string.lab_load_copied, 0).show();
     }
 
-    private void updateSearchOption() {
+    protected void updateSearchOption() {
         int txtId;
         int caseId;
         if (GlobalConfig.instance(this).isDarkTheme()) {
@@ -1299,6 +1303,22 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         }
         this.searchOptionImage.setImageResource(txtId);
         this.searchOptionCase.setImageResource(caseId);
+        updateSearchOptionView(findViewById(R.id.menu_caseinsensitive), this.searchOptionCase,
+                this.searchResSensitive, this.searchResSensitive ? R.string.resource_case_sensitive : R.string.resource_case_insensitive);
+        updateSearchOptionView(findViewById(R.id.menu_searchoptions), this.searchOptionImage,
+                this.searchTextContent, this.searchTextContent ? R.string.resource_search_contents : R.string.resource_search_filenames);
+    }
+
+    private void updateSearchOptionView(View button, ImageView icon, boolean selected, int description) {
+        button.setActivated(selected);
+        CharSequence label = getText(description);
+        button.setContentDescription(label);
+        button.setTooltipText(label);
+        TypedValue value = new TypedValue();
+        if (getTheme().resolveAttribute(selected ? R.attr.labAccent : R.attr.labMuted, value, true)) {
+            int color = value.resourceId != 0 ? getColor(value.resourceId) : value.data;
+            icon.setImageTintList(ColorStateList.valueOf(color));
+        }
     }
 
     private boolean isAmazonVersion() {
@@ -1460,6 +1480,22 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         } else if (id == R.id.translate) {
             startNewTranslation();
         }
+    }
+
+    protected void reverseSearchOption() {
+        this.searchTextContent = !this.searchTextContent;
+        updateSearchOption();
+        Toast.makeText(this, this.searchTextContent ? R.string.resource_search_contents
+                : R.string.resource_search_filenames, Toast.LENGTH_SHORT).show();
+        refreshResourceSearchOptions();
+    }
+
+    protected void reverseSearchCaseSensitive() {
+        this.searchResSensitive = !this.searchResSensitive;
+        updateSearchOption();
+        Toast.makeText(this, this.searchResSensitive ? R.string.resource_case_sensitive
+                : R.string.resource_case_insensitive, Toast.LENGTH_SHORT).show();
+        refreshResourceSearchOptions();
     }
 
     protected void refreshResourceSearchOptions() {

@@ -317,7 +317,7 @@ public class SearchFilenameDialog extends Dialog implements View.OnClickListener
         private String baseFolder;
         private List<String> filenameList;
         private String keyword;
-        private String lowerCaseKeyword;
+        private ResourceSearchMatcher matcher;
         private int generation;
         private ArrayList<String> matches = new ArrayList<>();
 
@@ -326,17 +326,12 @@ public class SearchFilenameDialog extends Dialog implements View.OnClickListener
             this.baseFolder = folderPath;
             this.filenameList = filenameList;
             this.keyword = keyword;
-            this.lowerCaseKeyword = keyword.toLowerCase();
+            this.matcher = new ResourceSearchMatcher(keyword, SearchFilenameDialog.this.caseSensitive);
             this.generation = generation;
         }
 
         private boolean fileMatches(String filename) {
-            if (SearchFilenameDialog.this.caseSensitive) {
-                boolean bContain = filename.contains(this.keyword);
-                return bContain;
-            }
-            boolean bContain2 = filename.toLowerCase().contains(this.lowerCaseKeyword);
-            return bContain2;
+            return this.matcher.matches(filename);
         }
 
         private void searchFolder(File folderFile) {
