@@ -545,11 +545,15 @@ public abstract class TextEditBase extends CustomizedLangActivity implements Col
         Toast.makeText((Context) this, (CharSequence) "Not implemented.", 0).show();
     }
 
+    protected String getMethodSource() {
+        return this.curDocument.getText();
+    }
+
     protected void showPopWindow(View parent) {
         if (this.popupWindowHelper != null && this.curFilePath.equals(this.popupWindowHelper.getFile())) {
             this.popupWindowHelper.doPopWindowShow(parent);
         } else {
-            this.popupWindowHelper.asyncShowPopup(this, this.curFilePath, this.curDocument.getText(), parent);
+            this.popupWindowHelper.asyncShowPopup(this, this.curFilePath, getMethodSource(), parent);
         }
     }
 }

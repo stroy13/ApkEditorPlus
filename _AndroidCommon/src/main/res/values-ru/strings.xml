@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nonfatal_error_title">Произошла ошибка</string>
+    <string name="nonfatal_error_privacy">Журнал может содержать пути к файлам и другие личные данные. Проверьте его перед отправкой.</string>
+    <string name="nonfatal_error_copy">Копировать журнал</string>
+    <string name="nonfatal_error_copied">Журнал скопирован</string>
+    <string name="nonfatal_errors_omitted">Дополнительных ошибок пропущено: %1$d</string>
+    <string name="nonfatal_error_copy_failed">Не удалось скопировать журнал.</string>
+</resources>

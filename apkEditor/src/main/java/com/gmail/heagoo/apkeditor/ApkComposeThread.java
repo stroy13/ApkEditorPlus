@@ -356,6 +356,7 @@ public class ApkComposeThread extends ComposeThread implements ISmaliAssembleCal
                     try {
                         assembleSmali(smaliPath, dexName);
                     } catch (Throwable e) {
+                        setFailure(e);
                         e.printStackTrace();
                         this.errMessage = this.ctx.getString(R.string.assemble_dex_file)
                                 + ": " + describe(e);
@@ -400,6 +401,7 @@ public class ApkComposeThread extends ComposeThread implements ISmaliAssembleCal
             cleanup();
             this.succeed = true;
         } catch (Throwable t) {
+            setFailure(t);
             t.printStackTrace();
             this.succeed = false;
             this.errMessage = describe(t);

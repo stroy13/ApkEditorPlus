@@ -400,7 +400,7 @@ Nếu bạn mua apk Editor Pro trước đây, và đây không phải là nhữ
     <string name="use_bfe_message">"Trình chỉnh sửa tập tin lớn được thiết kế để tải các tập tin lớn nhanh hơn nhiều. Tuy nhiên, nó chỉ có thể hỗ trợ chỉnh sửa từng dòng.
 Ở đây bạn có thể xác định giá trị ngưỡng để sử dụng trình soạn thảo tập tin lớn (trong đơn vị Kbytes):"</string>
     <string name="use_bfe_summary">Sử dụng trình chỉnh sửa tập tin lớn khi kích thước tập tin lớn hơn %dK bytes.</string>
-    <string name="use_bfe_tip">Như tập tin là quá lớn, lớn tập tin biên tập được sử dụng. Bạn có thể thay đổi khi sử dụng trình soạn thảo tập tin lớn trong cài đặt trình soạn thảo.</string>
+    <string name="use_bfe_tip">Trình sửa tệp lớn</string>
     <string name="when_use_bfe">Sử dụng trình chỉnh sửa tập tin lớn</string>
     <string name="xml_file_edit">CHỈNH SỬA XML(BETA)</string>
     <string name="abc_font_family_body_1_material">sans-serif</string>

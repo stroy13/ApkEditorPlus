@@ -1,7 +1,7 @@
 package com.gmail.heagoo.neweditor;
 
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Hashtable;
 import java.util.Iterator;
 import java.util.List;
@@ -22,6 +22,13 @@ public class TokenMarker {
     private TokenHandler tokenHandler;
     private int whitespaceEnd;
     private final Map<String, ParserRuleSet> ruleSets = new Hashtable(64);
+    // Line contexts refer to this marker's rule sets. Never keep them in a
+    // process-wide static map, which retains modes from every opened document.
+    private final Map<LineContext, LineContext> contexts = new LinkedHashMap<LineContext, LineContext>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<LineContext, LineContext> eldest) {
+            return size() > 512;
+        }
+    };
     private final Segment pattern = new Segment();
 
     private static char[] substitute(Matcher match, char[] end) {
@@ -87,94 +94,106 @@ public class TokenMarker {
         ParserRule rule;
         this.tokenHandler = tokenHandler;
         this.line = line;
-        this.lastOffset = line.offset;
-        this.lineLength = line.count + line.offset;
-        this.context = new LineContext();
-        if (prevContext == null) {
-            this.context.rules = getMainRuleSet();
-            this.context.escapeRule = this.context.rules.getEscapeRule();
-        } else {
-            this.context.parent = prevContext.parent;
-            this.context.setInRule(prevContext.inRule);
-            this.context.rules = prevContext.rules;
-            this.context.spanEndSubst = prevContext.spanEndSubst;
-        }
-        this.keywords = this.context.rules.getKeywords();
-        this.seenWhitespaceEnd = false;
-        this.whitespaceEnd = line.offset;
-        int terminateChar = this.context.rules.getTerminateChar();
-        this.pos = line.offset;
-        boolean terminated = false;
-        while (this.pos < this.lineLength) {
-            if (terminateChar >= 0 && this.pos - line.offset >= terminateChar && !terminated) {
-                this.context = new LineContext(ParserRuleSet.getStandardRuleSet(this.context.rules.getDefault()), this.context);
-                this.keywords = this.context.rules.getKeywords();
-                terminated = true;
+        try {
+            this.lastOffset = line.offset;
+            this.lineLength = line.count + line.offset;
+            this.context = new LineContext();
+            if (prevContext == null) {
+                this.context.rules = getMainRuleSet();
+                this.context.escapeRule = this.context.rules.getEscapeRule();
+            } else {
+                this.context.parent = prevContext.parent;
+                this.context.setInRule(prevContext.inRule);
+                this.context.rules = prevContext.rules;
+                this.context.spanEndSubst = prevContext.spanEndSubst;
             }
-            if (this.context.escapeRule == null || !handleRuleStart(this.context.escapeRule)) {
-                if (this.context.parent != null && this.context.parent.inRule != null && checkDelegateEnd(this.context.parent.inRule)) {
-                    this.seenWhitespaceEnd = true;
-                } else {
-                    Character ch = Character.valueOf(line.array[this.pos]);
-                    List<ParserRule> rules = this.context.rules.getRules(ch);
-                    Iterator<ParserRule> it = rules.iterator();
-                    while (true) {
-                        if (it.hasNext()) {
-                            if (handleRuleStart(it.next())) {
+            this.keywords = this.context.rules.getKeywords();
+            this.seenWhitespaceEnd = false;
+            this.whitespaceEnd = line.offset;
+            int terminateChar = this.context.rules.getTerminateChar();
+            this.pos = line.offset;
+            boolean terminated = false;
+            while (this.pos < this.lineLength) {
+                if (terminateChar >= 0 && this.pos - line.offset >= terminateChar && !terminated) {
+                    this.context = new LineContext(ParserRuleSet.getStandardRuleSet(this.context.rules.getDefault()), this.context);
+                    this.keywords = this.context.rules.getKeywords();
+                    terminated = true;
+                }
+                if (this.context.escapeRule == null || !handleRuleStart(this.context.escapeRule)) {
+                    if (this.context.parent != null && this.context.parent.inRule != null && checkDelegateEnd(this.context.parent.inRule)) {
+                        this.seenWhitespaceEnd = true;
+                    } else {
+                        Character ch = Character.valueOf(line.array[this.pos]);
+                        List<ParserRule> rules = this.context.rules.getRules(ch);
+                        Iterator<ParserRule> it = rules.iterator();
+                        while (true) {
+                            if (it.hasNext()) {
+                                if (handleRuleStart(it.next())) {
+                                    this.seenWhitespaceEnd = true;
+                                    break;
+                                }
+                            } else if (Character.isWhitespace(ch.charValue())) {
+                                if (!this.seenWhitespaceEnd) {
+                                    this.whitespaceEnd = this.pos + 1;
+                                }
+                                if (this.context.inRule != null) {
+                                    handleRuleEnd(this.context.inRule);
+                                }
+                                handleNoWordBreak();
+                                markKeyword(false);
+                                if (this.lastOffset != this.pos) {
+                                    tokenHandler.handleToken(line, this.context.rules.getDefault(), this.lastOffset - line.offset, this.pos - this.lastOffset, this.context);
+                                }
+                                tokenHandler.handleToken(line, this.context.rules.getDefault(), this.pos - line.offset, 1, this.context);
+                                this.lastOffset = this.pos + 1;
+                                break;
+                            } else {
+                                if (this.keywords != null || this.context.rules.getRuleCount() != 0) {
+                                    String noWordSep = this.context.rules.getNoWordSep();
+                                    if (!Character.isLetterOrDigit(ch.charValue()) && noWordSep.indexOf(ch.charValue()) == -1) {
+                                        if (this.context.inRule != null) {
+                                            handleRuleEnd(this.context.inRule);
+                                        }
+                                        handleNoWordBreak();
+                                        markKeyword(true);
+                                        tokenHandler.handleToken(line, this.context.rules.getDefault(), this.lastOffset - line.offset, 1, this.context);
+                                        this.lastOffset = this.pos + 1;
+                                    }
+                                }
                                 this.seenWhitespaceEnd = true;
                                 break;
                             }
-                        } else if (Character.isWhitespace(ch.charValue())) {
-                            if (!this.seenWhitespaceEnd) {
-                                this.whitespaceEnd = this.pos + 1;
-                            }
-                            if (this.context.inRule != null) {
-                                handleRuleEnd(this.context.inRule);
-                            }
-                            handleNoWordBreak();
-                            markKeyword(false);
-                            if (this.lastOffset != this.pos) {
-                                tokenHandler.handleToken(line, this.context.rules.getDefault(), this.lastOffset - line.offset, this.pos - this.lastOffset, this.context);
-                            }
-                            tokenHandler.handleToken(line, this.context.rules.getDefault(), this.pos - line.offset, 1, this.context);
-                            this.lastOffset = this.pos + 1;
-                        } else {
-                            if (this.keywords != null || this.context.rules.getRuleCount() != 0) {
-                                String noWordSep = this.context.rules.getNoWordSep();
-                                if (!Character.isLetterOrDigit(ch.charValue()) && noWordSep.indexOf(ch.charValue()) == -1) {
-                                    if (this.context.inRule != null) {
-                                        handleRuleEnd(this.context.inRule);
-                                    }
-                                    handleNoWordBreak();
-                                    markKeyword(true);
-                                    tokenHandler.handleToken(line, this.context.rules.getDefault(), this.lastOffset - line.offset, 1, this.context);
-                                    this.lastOffset = this.pos + 1;
-                                }
-                            }
-                            this.seenWhitespaceEnd = true;
                         }
                     }
                 }
+                this.pos++;
             }
-            this.pos++;
+            this.pos = this.lineLength;
+            if (this.context.inRule != null) {
+                handleRuleEnd(this.context.inRule);
+            }
+            handleNoWordBreak();
+            markKeyword(true);
+            while (this.context.parent != null && (((rule = this.context.parent.inRule) != null && (rule.action & ParserRule.NO_LINE_BREAK) == 512) || terminated)) {
+                this.context = this.context.parent;
+                this.keywords = this.context.rules.getKeywords();
+                this.context.setInRule(null);
+            }
+            tokenHandler.handleToken(line, Token.END, this.pos - line.offset, 0, this.context);
+            LineContext canonical = this.contexts.get(this.context);
+            if (canonical == null) {
+                canonical = this.context;
+                this.contexts.put(canonical, canonical);
+            }
+            this.context = canonical;
+            tokenHandler.setLineContext(this.context);
+            return this.context;
+        } finally {
+            // In particular, release partial tokens and line buffers when a
+            // token limit, cancellation or allocation failure aborts parsing.
+            this.tokenHandler = null;
+            this.line = null;
         }
-        this.pos = this.lineLength;
-        if (this.context.inRule != null) {
-            handleRuleEnd(this.context.inRule);
-        }
-        handleNoWordBreak();
-        markKeyword(true);
-        while (this.context.parent != null && (((rule = this.context.parent.inRule) != null && (rule.action & ParserRule.NO_LINE_BREAK) == 512) || terminated)) {
-            this.context = this.context.parent;
-            this.keywords = this.context.rules.getKeywords();
-            this.context.setInRule(null);
-        }
-        tokenHandler.handleToken(line, Token.END, this.pos - line.offset, 0, this.context);
-        this.context = this.context.intern();
-        tokenHandler.setLineContext(this.context);
-        this.tokenHandler = null;
-        this.line = null;
-        return this.context;
     }
 
     private boolean checkDelegateEnd(ParserRule rule) {
@@ -443,7 +462,6 @@ public class TokenMarker {
     }
 
     public static class LineContext {
-        private static final Map<LineContext, LineContext> intern = new HashMap();
         public ParserRule escapeRule;
         public ParserRule inRule;
         public LineContext parent;
@@ -476,15 +494,6 @@ public class TokenMarker {
                 }
             }
             return true;
-        }
-
-        public LineContext intern() {
-            LineContext obj = intern.get(this);
-            if (obj == null) {
-                intern.put(this, this);
-                return this;
-            }
-            return obj;
         }
 
         public int hashCode() {

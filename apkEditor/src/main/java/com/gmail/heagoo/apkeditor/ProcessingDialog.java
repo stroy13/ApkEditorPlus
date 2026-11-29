@@ -8,6 +8,7 @@ import android.view.ViewGroup;
 import android.widget.Toast;
 import com.gmail.heagoo.apkeditor.base.R;
 import com.gmail.heagoo.common.EditorTheme;
+import com.gmail.heagoo.common.NonFatalErrorReporter;
 import java.lang.ref.WeakReference;
 
 public class ProcessingDialog extends Dialog implements View.OnClickListener {
@@ -50,9 +51,7 @@ public class ProcessingDialog extends Dialog implements View.OnClickListener {
                 @Override
                 public void run() {
                     ProcessingDialog.this.processor.afterProcess();
-                    if (errMsg != null) {
-                        ProcessingDialog.this.showTip("Failed: " + errMsg);
-                    } else {
+                    if (errMsg == null) {
                         ProcessingDialog.this.showTip(ProcessingDialog.this.successTipResId);
                     }
                     if (ProcessingDialog.this.isShowing()) {
@@ -102,14 +101,19 @@ public class ProcessingDialog extends Dialog implements View.OnClickListener {
         @Override
         public void run() {
             String errMsg = null;
+            Exception failure = null;
             ProcessingDialog dlg = this.dlgRef.get();
             if (dlg != null) {
                 try {
                     dlg.processor.process();
                 } catch (Exception e) {
+                    failure = e;
                     errMsg = e.getMessage() != null ? e.getMessage() : e.toString();
                 }
                 dlg.processCompleted(errMsg);
+                if (failure != null) {
+                    NonFatalErrorReporter.report("Processing operation failed: " + dlg.processor.getClass().getName(), failure);
+                }
             }
         }
     }

@@ -382,44 +382,27 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
             this.generation = generation;
         }
 
+        private Exception searchError;
+        private String errorPath;
+        private int failedFiles;
+
         private boolean fileContainsKeyword(File file) {
-            boolean ret = false;
-            BufferedReader br = null;
-            try {
-                br = new BufferedReader(new InputStreamReader(new FileInputStream(file)));
-                String line = br.readLine();
-                if (this.caseSensitive) {
-                    while (line != null && !isCancelled()) {
-                        if (line.contains(this.keyword)) {
-                            ret = true;
-                            break;
-                        }
-                        line = br.readLine();
-                    }
-                } else {
-                    while (line != null && !isCancelled()) {
-                        if (line.toLowerCase().contains(this.lcKeyword)) {
-                            ret = true;
-                            break;
-                        }
-                        line = br.readLine();
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(file)))) {
+                for (String line = br.readLine(); line != null && !isCancelled(); line = br.readLine()) {
+                    if (this.caseSensitive ? line.contains(this.keyword) : line.toLowerCase().contains(this.lcKeyword)) {
+                        return true;
                     }
                 }
             } catch (Exception e) {
-            } catch (Throwable th) {
-                if (0 != 0) {
-                    try {
-                        br.close();
-                    } catch (IOException e2) {
-                    }
+                this.failedFiles++;
+                if (this.searchError == null) {
+                    this.searchError = e;
+                    this.errorPath = file.getPath();
+                } else if (this.failedFiles <= 10) {
+                    this.searchError.addSuppressed(new IOException("Failed to read " + file.getPath(), e));
                 }
-                throw th;
             }
-            try {
-                br.close();
-            } catch (IOException e3) {
-            }
-            return ret;
+            return false;
         }
 
         private void searchFolder(File folderFile) {
@@ -473,6 +456,11 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
             SearchTextDialog.this.matchedFiles.clear();
             SearchTextDialog.this.matchedFiles.addAll(result);
             SearchTextDialog.this.showMatchedFiles();
+            if (this.searchError != null) {
+                com.gmail.heagoo.common.NonFatalErrorReporter.report(
+                        "Search could not read " + this.failedFiles + " file(s); first: " + this.errorPath,
+                        this.searchError);
+            }
         }
     }
 
@@ -481,6 +469,7 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
         private int groupPosition;
         private String keyword;
         private int generation;
+        private Exception searchError;
 
         public AsyncFileSearchTask(String filePath, String keyword, int groupPosition, int generation) {
             this.filePath = filePath;
@@ -496,10 +485,8 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
             result.filePath = this.filePath;
             result.keyword = this.keyword;
             String lcKeyword = this.keyword.toLowerCase();
-            BufferedReader br = null;
-            try {
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(this.filePath)))) {
                 List<MatchedLineItem> matchedItems = new ArrayList<>();
-                br = new BufferedReader(new InputStreamReader(new FileInputStream(this.filePath)));
                 int lineIndex = 1;
                 for (String line = br.readLine(); line != null; line = br.readLine()) {
                     if (isCancelled()) {
@@ -517,18 +504,7 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
                 }
                 result.matchList = matchedItems;
             } catch (Exception e) {
-            } catch (Throwable th) {
-                if (br != null) {
-                    try {
-                        br.close();
-                    } catch (IOException e2) {
-                    }
-                }
-                throw th;
-            }
-            try {
-                br.close();
-            } catch (IOException e3) {
+                this.searchError = e;
             }
             return result;
         }
@@ -538,6 +514,9 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
             if (isCancelled() || this.generation != SearchTextDialog.this.searchGeneration
                     || SearchTextDialog.this.listAdapter == null) {
                 return;
+            }
+            if (this.searchError != null) {
+                com.gmail.heagoo.common.NonFatalErrorReporter.report("Search could not read " + this.filePath, this.searchError);
             }
             if (result.matchList != null) {
                 SearchTextDialog.this.listAdapter.addSearchResult(result.filePath, result.matchList);

@@ -3182,6 +3182,9 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
             return;
         }
         this.lastLoadError = (errMessage == null || errMessage.length() == 0) ? "Unknown error" : errMessage;
+        String stack = this.parseThread == null ? null : this.parseThread.getErrorStackTrace();
+        com.gmail.heagoo.common.NonFatalErrorReporter.reportLog("APK decoding failed: " + this.lastLoadError
+                + (stack == null || stack.isEmpty() ? "" : "\n" + stack));
         this.stringParsed = false;
         findViewById(R.id.progress_bar).setVisibility(8);
         ((TextView) findViewById(R.id.tv_tip)).setText(getString(R.string.lab_load_error) + "\n" + this.lastLoadError);

@@ -442,7 +442,7 @@
     <string name="when_use_bfe">When Use Big File Editor</string>
     <string name="use_bfe_summary">Use the big file editor when file size is greater than %dK bytes.</string>
     <string name="use_bfe_message">Big file editor is designed to load big files much faster. However, it can only support editing line by line.\nHere you can define the threshold value to use the big file editor (in Kbytes unit):</string>
-    <string name="use_bfe_tip">As file is too big, big file editor is used. You could change when to use big file editor in editor settings.</string>
+    <string name="use_bfe_tip">Large file editor</string>
 
     <!-- 1.8.17 -->
     <string name="colorpad">Color Pad</string>
@@ -702,4 +702,6 @@ Note: this is the original historical text; this edition does support signing."<
     <string name="lab_manifest_external_change">The file changed outside this editor. Your text is still in the editor; copy it before reopening the file.</string>
     <string name="lab_manifest_draft_failed">Could not preserve the unsaved manifest draft.</string>
     <string name="project_external_decoded_preserved">The decoded directory outside the project was kept for safety.</string>
+    <string name="error_big_editor_file_too_big">File exceeds the large editor limit of 32 MiB.</string>
+    <string name="error_big_editor_not_enough_memory">Not enough memory to open this file.</string>
 </resources>

@@ -10,7 +10,6 @@ import com.gmail.heagoo.neweditor.TokenMarker;
 import java.io.BufferedInputStream;
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
@@ -125,21 +124,16 @@ public class Document implements Serializable {
     }
 
     public void load(Context context, String path, int stringId) throws IOException {
-        int numRead;
-        File f = new File(path);
-        FileInputStream fis = new FileInputStream(f);
-        long size = f.length();
-        if (size > 4194304) {
-            throw new IOException(context.getString(stringId));
+        load(context, path, stringId, TextFileLoader.NORMAL_LIMIT_BYTES);
+    }
+
+    public void load(Context context, String path, int stringId, int limitBytes) throws IOException {
+        try {
+            this.text = TextFileLoader.read(new File(path), limitBytes);
+        } catch (TextFileLoader.FileTooLargeException e) {
+            throw new IOException(context.getString(stringId), e);
         }
-        byte[] bts = new byte[(int) size];
-        int offset = 0;
-        while (offset < bts.length && (numRead = fis.read(bts, offset, bts.length - offset)) >= 0) {
-            offset += numRead;
-        }
-        this.text = new String(bts, Encoding.DEFAULT_CHARSET_NAME);
         this.changed = false;
-        fis.close();
     }
 
     private boolean isLetter(int i) {
@@ -153,6 +147,11 @@ public class Document implements Serializable {
 
     public String getText() {
         return this.text;
+    }
+
+    /** Big-file mode owns the editable line buffer after splitting the input. */
+    public void discardLoadedText() {
+        this.text = "";
     }
 
     public String toString() {
@@ -247,6 +246,10 @@ public class Document implements Serializable {
     }
 
     public SyntaxSnapshot syntaxSnapshot(String text, BooleanSupplier cancelled) {
+        return syntaxSnapshot(text, cancelled, Integer.MAX_VALUE);
+    }
+
+    public SyntaxSnapshot syntaxSnapshot(String text, BooleanSupplier cancelled, int maxTokensPerLine) {
         SyntaxSnapshot.Color colors = new SyntaxSnapshot.Color() {
             @Override
             public final int color(Token token) {
@@ -260,7 +263,15 @@ public class Document implements Serializable {
         if ("smali.xml".equals(this.syntaxName)) {
             return SmaliSyntaxFallback.parse(text, colors, cancelled);
         }
-        return SyntaxSnapshot.parse(text, this.mTokenMarker, colors, cancelled);
+        // Large-file mode parses individual visible rows. Use the bounded XML
+        // tokenizer there even when the device's SAX mode loads successfully;
+        // it also provides a fallback if the XML/HTML mode could not load.
+        if (("xml.xml".equals(this.syntaxName)
+                && (this.mTokenMarker == null || maxTokensPerLine != Integer.MAX_VALUE))
+                || ("html.xml".equals(this.syntaxName) && this.mTokenMarker == null)) {
+            return XmlSyntaxFallback.parse(text, colors, cancelled);
+        }
+        return SyntaxSnapshot.parse(text, this.mTokenMarker, colors, cancelled, maxTokensPerLine);
     }
 
     public void syntaxHighlight(EditText textEditor, int start, int end, int lstart, int lend, boolean change, Context context) {

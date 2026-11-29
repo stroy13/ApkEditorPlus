@@ -77,9 +77,14 @@ public class TextEditBigListHelper {
             EditText et = getEditTextByPosition(itemPosition);
             if (et != null) {
                 et.requestFocus();
-                et.setSelection(selStart, selEnd);
+                setSafeSelection(et, selStart, selEnd);
             }
         }
+    }
+
+    static void setSafeSelection(EditText editor, int start, int end) {
+        int length = editor.getText().length();
+        editor.setSelection(SelectionBounds.clamp(start, length), SelectionBounds.clamp(end, length));
     }
 
     public int getSelectionItemIndex() {
@@ -116,7 +121,7 @@ public class TextEditBigListHelper {
         int firstListItemPosition = this.textList.getFirstVisiblePosition();
         int lastListItemPosition = (this.textList.getChildCount() + firstListItemPosition) - 1;
         if (pos < firstListItemPosition || pos > lastListItemPosition) {
-            view = this.textList.getAdapter().getView(pos, null, this.textList);
+            return null;
         } else {
             int childIndex = pos - firstListItemPosition;
             view = this.textList.getChildAt(childIndex);
@@ -235,6 +240,7 @@ public class TextEditBigListHelper {
     }
 
     public void close() {
+        this.myHandler.removeCallbacksAndMessages(null);
         this.adapter.close();
     }
 
@@ -255,6 +261,7 @@ public class TextEditBigListHelper {
         }
 
         public void setDelayedSelection(int lineIdx, int start, int end) {
+            removeMessages(TextEditBigListHelper.MSG_SELECTION);
             this.itemPosition = lineIdx;
             this.selStart = start;
             this.selEnd = end;
@@ -268,7 +275,7 @@ public class TextEditBigListHelper {
                     EditText et = TextEditBigListHelper.this.getEditTextByPosition(this.itemPosition);
                     if (et != null) {
                         et.requestFocus();
-                        et.setSelection(this.selStart, this.selEnd);
+                        TextEditBigListHelper.setSafeSelection(et, this.selStart, this.selEnd);
                         break;
                     }
                     break;

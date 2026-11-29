@@ -26,8 +26,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -50,7 +48,7 @@ public class TextEditBigListAdapter extends BaseAdapter {
     private boolean bShowLineNumbers = true;
     private MyHandler handler = new MyHandler();
     private final Handler syntaxUi = new Handler(Looper.getMainLooper());
-    private final ExecutorService syntaxWorker = Executors.newSingleThreadExecutor(new ThreadFactory() {
+    private final SyntaxTaskQueue syntaxWorker = new SyntaxTaskQueue(BigEditorSyntaxPolicy.MAX_PENDING, new ThreadFactory() {
         @Override
         public Thread newThread(Runnable runnable) {
             Thread thread = new Thread(runnable, "big-editor-syntax");
@@ -62,11 +60,24 @@ public class TextEditBigListAdapter extends BaseAdapter {
     private final Map<Integer, SyntaxSnapshot> highlightedLines = new LinkedHashMap<Integer, SyntaxSnapshot>(256, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Integer, SyntaxSnapshot> eldest) {
-            return size() > 256;
+            return size() > BigEditorSyntaxPolicy.MAX_CACHED_LINES;
         }
     };
     private final Set<Integer> highlightPending = new HashSet<>();
+    private final Map<Integer, Boolean> highlightSkipped = new LinkedHashMap<Integer, Boolean>(32, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<Integer, Boolean> eldest) {
+            return size() > BigEditorSyntaxPolicy.MAX_CACHED_LINES;
+        }
+    };
+    private volatile boolean syntaxDisabled;
     private volatile boolean closed;
+    private final Runnable releaseHighlightMemory = new Runnable() {
+        @Override public void run() {
+            highlightedLines.clear();
+            highlightPending.clear();
+            highlightSkipped.clear();
+        }
+    };
     private List<String> lines = new ArrayList<>();
 
     public TextEditBigListAdapter(Context ctx, LayoutObListView list) {
@@ -78,56 +89,111 @@ public class TextEditBigListAdapter extends BaseAdapter {
         this.syntaxRevision.incrementAndGet();
         this.highlightedLines.clear();
         this.highlightPending.clear();
+        this.highlightSkipped.clear();
+        this.syntaxWorker.getQueue().clear();
     }
 
     private void requestSyntaxHighlight(final int position, final String source) {
+        requestSyntaxHighlight(position, source, null);
+    }
+
+    private void requestSyntaxHighlight(final int position, final String source, EditText boundRow) {
         final Document doc = this.document;
-        if (this.closed || doc == null || position < 0 || position >= this.lines.size()) {
+        if (this.closed || this.syntaxDisabled || doc == null || position < 0 || position >= this.lines.size()
+                || !BigEditorSyntaxPolicy.shouldHighlight(source)
+                || this.highlightSkipped.containsKey(Integer.valueOf(position))) {
             return;
         }
         SyntaxSnapshot cached = this.highlightedLines.get(Integer.valueOf(position));
         if (cached != null) {
-            applySyntaxHighlight(position, cached);
+            if (boundRow != null) {
+                // getView runs before the recycled view is attached to the
+                // list. Apply the cached spans to this row, not an old child.
+                try {
+                    doc.applySyntaxSnapshot(boundRow.getText(), cached);
+                } catch (OutOfMemoryError exhausted) {
+                    disableSyntaxAfterMemoryFailure();
+                    this.releaseHighlightMemory.run();
+                }
+            } else {
+                applySyntaxHighlight(position, cached);
+            }
             return;
         }
         final Integer key = Integer.valueOf(position);
-        if (!this.highlightPending.add(key)) {
-            return;
+        if (!this.highlightPending.add(key)) return;
+        if (this.highlightPending.size() > BigEditorSyntaxPolicy.MAX_PENDING) {
+            Runnable obsolete = this.syntaxWorker.getQueue().poll();
+            if (obsolete instanceof HighlightTask) {
+                this.highlightPending.remove(Integer.valueOf(((HighlightTask) obsolete).position));
+            } else {
+                this.highlightPending.remove(key);
+                return;
+            }
         }
-        final int expected = this.syntaxRevision.get();
-        this.syntaxWorker.execute(new Runnable() {
-            @Override
-            public void run() {
-                SyntaxSnapshot parsed = null;
-                try {
-                    parsed = doc.syntaxSnapshot(source, new BooleanSupplier() {
-                        @Override
-                        public boolean getAsBoolean() {
-                            return TextEditBigListAdapter.this.closed
-                                    || TextEditBigListAdapter.this.syntaxRevision.get() != expected;
-                        }
-                    });
-                } catch (RuntimeException ignored) {
-                }
-                final SyntaxSnapshot ready = parsed;
-                TextEditBigListAdapter.this.syntaxUi.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        TextEditBigListAdapter.this.finishSyntaxHighlight(position, source, expected, ready);
-                    }
-                });
+        HighlightTask task = new HighlightTask(position, source, doc, this.syntaxRevision.get());
+        this.syntaxWorker.executeLatest(task, discarded -> {
+            if (discarded instanceof HighlightTask) {
+                this.highlightPending.remove(Integer.valueOf(((HighlightTask) discarded).position));
             }
         });
     }
 
+    private void disableSyntaxAfterMemoryFailure() {
+        this.syntaxDisabled = true;
+        this.syntaxRevision.incrementAndGet();
+        this.syntaxWorker.getQueue().clear();
+        this.syntaxUi.removeCallbacksAndMessages(null);
+        // Maps are owned by the main thread. Do not construct an error dialog
+        // while the heap is exhausted; editing continues without highlighting.
+        if (!this.closed) this.syntaxUi.post(this.releaseHighlightMemory);
+    }
+
+    private final class HighlightTask implements Runnable {
+        final int position;
+        final String source;
+        final Document doc;
+        final int expected;
+
+        HighlightTask(int position, String source, Document doc, int expected) {
+            this.position = position;
+            this.source = source;
+            this.doc = doc;
+            this.expected = expected;
+        }
+
+        @Override public void run() {
+            SyntaxSnapshot parsed = null;
+            try {
+                parsed = doc.syntaxSnapshot(source, new BooleanSupplier() {
+                    @Override public boolean getAsBoolean() {
+                        return closed || syntaxDisabled || syntaxRevision.get() != expected;
+                    }
+                }, BigEditorSyntaxPolicy.MAX_TOKENS_PER_LINE);
+            } catch (OutOfMemoryError exhausted) {
+                disableSyntaxAfterMemoryFailure();
+                return;
+            } catch (RuntimeException ignored) {
+                // A complex or invalid line remains editable as plain text.
+            }
+            final SyntaxSnapshot ready = parsed;
+            syntaxUi.post(new Runnable() {
+                @Override public void run() {
+                    finishSyntaxHighlight(position, source, expected, ready);
+                }
+            });
+        }
+    }
+
     private void finishSyntaxHighlight(int position, String source, int expected,
                                        SyntaxSnapshot snapshot) {
-        if (this.closed || this.syntaxRevision.get() != expected) {
+        if (this.closed || this.syntaxDisabled || this.syntaxRevision.get() != expected) {
             return;
         }
         this.highlightPending.remove(Integer.valueOf(position));
-        if (snapshot == null || position >= this.lines.size()
-                || !source.equals(this.lines.get(position))) {
+        if (position >= this.lines.size() || !source.equals(this.lines.get(position))) return;
+        if (snapshot == null) {
+            this.highlightSkipped.put(Integer.valueOf(position), Boolean.TRUE);
             return;
         }
         this.highlightedLines.put(Integer.valueOf(position), snapshot);
@@ -159,7 +225,12 @@ public class TextEditBigListAdapter extends BaseAdapter {
             if (position >= this.lines.size() || !current.equals(this.lines.get(position))) {
                 return;
             }
-            this.document.applySyntaxSnapshot(holder.et.getText(), snapshot);
+            try {
+                this.document.applySyntaxSnapshot(holder.et.getText(), snapshot);
+            } catch (OutOfMemoryError exhausted) {
+                disableSyntaxAfterMemoryFailure();
+                this.releaseHighlightMemory.run();
+            }
             return;
         }
     }
@@ -168,7 +239,10 @@ public class TextEditBigListAdapter extends BaseAdapter {
         this.closed = true;
         this.syntaxRevision.incrementAndGet();
         this.highlightPending.clear();
+        this.highlightedLines.clear();
+        this.highlightSkipped.clear();
         this.syntaxUi.removeCallbacksAndMessages(null);
+        this.handler.removeCallbacksAndMessages(null);
         this.syntaxWorker.shutdownNow();
     }
 
@@ -215,10 +289,14 @@ public class TextEditBigListAdapter extends BaseAdapter {
         if (tag != null) {
             viewHolder.et.removeTextChangedListener((CustomTextWatcher) tag);
         }
-        CustomTextWatcher watcher = new CustomTextWatcher(position);
-        viewHolder.et.addTextChangedListener(watcher);
-        viewHolder.et.setTag(watcher);
-        viewHolder.et.setTextSelectionListener(this.selectionListenerRef);
+        // A recycled row still carries its old position. setText can emit
+        // selection callbacks synchronously, so detach that position first.
+        if (this.handler.target == viewHolder.et) {
+            this.handler.removeMessages(0);
+            this.handler.target = null;
+        }
+        viewHolder.et.setTag(R.id.text, null);
+        viewHolder.et.setOnFocusChangeListener(null);
         String strNum = getNumString(position + 1);
         if (this.bShowLineNumbers) {
             viewHolder.lineTv.setVisibility(0);
@@ -231,16 +309,20 @@ public class TextEditBigListAdapter extends BaseAdapter {
         String source = this.lines.get(position);
         viewHolder.et.setTextColor(this.textColor);
         viewHolder.et.setText(source);
+        CustomTextWatcher watcher = new CustomTextWatcher(position);
+        viewHolder.et.addTextChangedListener(watcher);
+        viewHolder.et.setTag(watcher);
         if (this.fontSize > 0.0f) {
             viewHolder.lineTv.setTextSize(this.complexUnitSp, this.fontSize);
             viewHolder.et.setTextSize(this.complexUnitSp, this.fontSize);
         }
         viewHolder.et.setTag(R.id.text, Integer.valueOf(position));
         viewHolder.et.setParent(this.ctx, this.listRef);
+        viewHolder.et.setTextSelectionListener(this.selectionListenerRef);
         if (this.document != null) {
             this.document.clearSyntaxHighlighting(viewHolder.et.getText(), 0,
                     viewHolder.et.getText().length());
-            requestSyntaxHighlight(position, source);
+            requestSyntaxHighlight(position, source, viewHolder.et);
         }
         viewHolder.et.selectionClickable();
         applyRowColors(viewHolder, position);
@@ -252,7 +334,7 @@ public class TextEditBigListAdapter extends BaseAdapter {
         });
         LayoutObListView lv = this.listRef.get();
         if (lv != null && lv.getSelPosition() == position) {
-            viewHolder.et.setSelection(lv.getSelStart(), lv.getSelEnd());
+            TextEditBigListHelper.setSafeSelection(viewHolder.et, lv.getSelStart(), lv.getSelEnd());
             viewHolder.et.requestFocus();
             this.handler.setTargetView(viewHolder.et);
             this.handler.removeMessages(0);
@@ -427,14 +509,15 @@ public class TextEditBigListAdapter extends BaseAdapter {
         public void handleMessage(Message msg) {
             switch (msg.what) {
                 case 0:
-                    this.target.requestFocus();
+                    if (this.target != null) {
+                        this.target.requestFocus();
+                    }
                     break;
             }
         }
     }
 
     private class CustomTextWatcher implements TextWatcher {
-        private boolean isSetInitialText = true;
         private int position;
 
         public CustomTextWatcher(int position) {
@@ -451,10 +534,6 @@ public class TextEditBigListAdapter extends BaseAdapter {
 
         @Override
         public void afterTextChanged(Editable s) {
-            if (this.isSetInitialText) {
-                this.isSetInitialText = false;
-                return;
-            }
             if (this.position < TextEditBigListAdapter.this.lines.size()) {
                 String updated = s.toString();
                 TextEditBigListAdapter.this.lines.set(this.position, updated);

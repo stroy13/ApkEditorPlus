@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="in_progress">Working &#8230;</string>
+    <string name="nonfatal_error_title">An error occurred</string>
+    <string name="nonfatal_error_privacy">The log may contain file paths or other private information. Check it before sharing.</string>
+    <string name="nonfatal_error_copy">Copy log</string>
+    <string name="nonfatal_error_copied">Log copied</string>
+    <string name="nonfatal_errors_omitted">Additional errors omitted: %1$d</string>
+    <string name="nonfatal_error_copy_failed">Could not copy the log.</string>
 </resources>

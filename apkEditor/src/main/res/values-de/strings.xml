@@ -402,7 +402,7 @@ konnte nicht gefunden werden.</string>
     <string name="when_use_bfe">Editor f&#252;r gro&#223;e Dateien verwenden</string>
     <string name="use_bfe_summary">Verwendet den Editor f&#252;r gro&#223;e Dateien, wenn die zu bearbeitende Datei gr&#246;&#223;er als %d Kbytes ist.</string>
     <string name="use_bfe_message">Der Editor f&#252;r gro&#223;e Dateien wurde entwickelt, um gro&#223;e Dateien viel schneller zu laden. Mit diesem Editor k&#246;nnen Sie eine Datei allerdings nur Zeile f&#252;r Zeile bearbeiten.\nHier k&#246;nnen Sie die Dateigr&#246;&#223;e (in Kbytes-Schritten) festlegen:</string>
-    <string name="use_bfe_tip">Da die Datei zu gro&#223; ist, wird der Editor f&#252;r gro&#223;e Dateien verwendet. Sie k&#246;nnen die Dateigr&#246;&#223;e, welche mit diesem Editor verwendet werden soll, in den Einstellungen festlegen.</string>
+    <string name="use_bfe_tip">Editor für große Dateien</string>
     <string name="clipboard_no_text">Es befindet sich kein Text in der Zwischenablage.</string>
     <string name="code_snippet">Code-Auszug</string>
     <string name="colorpad">RGB-Farbmixer</string>
