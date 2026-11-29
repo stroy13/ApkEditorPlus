@@ -19,6 +19,13 @@ async function main() {
   fs.mkdirSync(path.join(folder, 'empty-folder'));
   fs.mkdirSync(path.join(folder, 'second-folder'));
   fs.writeFileSync(path.join(folder, 'second.smali'), '.class public LSecond;\n');
+  fs.writeFileSync(path.join(folder, 'syntax.smali'), '.class public Lexample/Test;\n# comment\n.method public test()V\n    const-string v0, "Hello"\n    invoke-static {v0}, Lfoo/Bar;->go()V\n    goto :cond_0\n:cond_0\n    const/4 v1, 0x1\n.end method\n');
+  fs.writeFileSync(path.join(folder, 'sample.XML'), '<manifest><application /></manifest>\n');
+  fs.writeFileSync(path.join(folder, 'sample.json'), '{"enabled": true, "count": 3}\n');
+  fs.writeFileSync(path.join(folder, 'sample.yaml'), 'name: value\nenabled: true\n');
+  fs.writeFileSync(path.join(folder, 'build.gradle'), 'plugins { id "example" }\n');
+  fs.writeFileSync(path.join(folder, 'readme.md'), '# Header\nSome **text**\n');
+  fs.writeFileSync(path.join(folder, 'custom.unknown'), 'plain text\n');
   fs.writeFileSync(path.join(folder, 'medium.smali'), '.method public test()V\n    return-void\n.end method\n'.repeat(20000));
   fs.writeFileSync(path.join(folder, 'large.smali'), Buffer.alloc(4 * 1024 * 1024 + 1, 65));
   let browser;
@@ -40,22 +47,61 @@ async function main() {
       assert.equal(page.url(), root + '/'); // Token is removed after automatic sign-in.
       const tree = page.locator('#sidebar');
       const activate = locator => mobile ? locator.tap() : locator.click();
+      const back = page.getByRole('button', { name: 'Назад / Back' });
+      assert(await back.isDisabled());
+      assert.equal(await page.locator('#files').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#editor').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('#current-path').innerText(), 'Проект / Project');
       await activate(tree.getByText(dirName, { exact: true }));
       await activate(tree.getByText('empty-folder', { exact: true }));
       await tree.getByText('Папка пуста / Empty folder', { exact: true }).waitFor();
       assert(!page.frames().some(frame => frame.url().includes('/readFile?')));
-      await activate(tree.getByText('Назад / Up', { exact: true }));
+      assert(await back.isEnabled());
+      await activate(back);
       await activate(tree.getByText(fileName, { exact: true }));
       await page.locator('.ace_content').waitFor();
       await page.locator('#file-status').getByText(relativePath, { exact: true }).waitFor();
+      assert.equal(await page.locator('#current-path').innerText(), dirName);
+      assert.equal(await tree.getByText(fileName, { exact: true }).locator('..').getAttribute('aria-current'), 'true');
+      assert.equal(await page.locator('#editor').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.evaluate(() => webEditor.getTheme()), 'ace/theme/tomorrow_night');
+      await page.locator('.ace-tomorrow-night').waitFor();
+      assert.equal(await page.locator('#sidebar').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 26, 36)');
       assert(!page.frames().some(frame => frame.url().includes('/readFile?')));
+      assert.equal(await page.evaluate(() => webEditor.session.getMode().$id), 'ace/mode/smali');
+      assert(await page.evaluate(() => webEditor.session.getTokens(0).some(t => t.type !== 'text')));
+      assert.equal(await page.locator('#font-size').innerText(), '16 px');
+      await activate(page.locator('#font-smaller'));
+      await activate(page.locator('#font-smaller'));
+      assert.equal(await page.locator('#font-size').innerText(), '12 px');
+      assert.equal(await page.evaluate(() => webEditor.getFontSize()), '12px');
+      assert(await page.locator('#btn_save').isDisabled());
+      await activate(page.locator('#font-larger'));
+      assert.equal(await page.locator('#font-size').innerText(), '14 px');
+      assert.equal(await page.evaluate(() => localStorage.getItem('apkeditor-font-size')), '14');
+      await page.evaluate(() => { for (let i = 0; i < 20; i++) document.getElementById('font-smaller').click(); });
+      assert.equal(await page.locator('#font-size').innerText(), '8 px');
+      assert(await page.locator('#font-smaller').isDisabled());
+      await page.evaluate(() => { for (let i = 0; i < 20; i++) document.getElementById('font-larger').click(); });
+      assert.equal(await page.locator('#font-size').innerText(), '32 px');
+      assert(await page.locator('#font-larger').isDisabled());
+      await page.evaluate(() => { for (let i = 0; i < 9; i++) document.getElementById('font-smaller').click(); });
+      assert.equal(await page.locator('#font-size').innerText(), '14 px');
+      await page.reload();
+      await activate(tree.getByText(fileName, { exact: true }));
+      await page.locator('#file-status').getByText(relativePath, { exact: true }).waitFor();
+      assert.equal(await page.locator('#font-size').innerText(), '14 px');
+      assert.equal(await page.evaluate(() => webEditor.getFontSize()), '14px');
       const text = '.class public Lexample/Test;\n# сохранено ' + (mobile ? 'mobile' : 'desktop') + '\n';
       await page.evaluate(value => webEditor.session.setValue(value), text);
       if (mobile) {
-        await activate(page.getByRole('button', { name: 'Файлы / Files' }));
-        await activate(tree.getByText('Назад / Up', { exact: true }));
-        await tree.getByText(dirName, { exact: true }).waitFor();
+        await activate(back); // Editor → files, without discarding the edit.
+        await tree.getByText(fileName, { exact: true }).waitFor();
+        await activate(back); // Folder → parent.
+        await page.locator('#current-path').getByText('Проект / Project', { exact: true }).waitFor();
+        assert(await back.isDisabled());
         await activate(page.getByRole('button', { name: 'Редактор / Editor' }));
+        assert(await back.isEnabled());
         assert.equal(await page.evaluate(() => webEditor.session.getValue()), text);
       }
       // Failed and oversized loads must retain dirty edits and allow navigation.
@@ -85,6 +131,81 @@ async function main() {
       console.log((mobile ? 'Mobile' : 'Desktop') + ': automatic sign-in, navigation, edit and save OK');
       await context.close();
     }
+    // The three top controls fit a narrow mobile viewport and return to root one level at a time.
+    const narrowContext = await browser.newContext({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true });
+    const narrowPage = await narrowContext.newPage();
+    await narrowPage.goto(url);
+    const controls = await narrowPage.locator('header button').evaluateAll(buttons => buttons.map(button => {
+      const rect = button.getBoundingClientRect(); return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+    }));
+    assert(controls.every(rect => rect.left >= 0 && rect.right <= 320));
+    for (let i = 0; i < controls.length; i++) for (let j = i + 1; j < controls.length; j++) {
+      const a = controls[i], b = controls[j];
+      assert(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+    }
+    const narrowTree = narrowPage.locator('#sidebar');
+    await narrowTree.locator('a[data-tree-url]').filter({ hasText: dirName }).locator('svg').tap();
+    await narrowTree.getByText('empty-folder', { exact: true }).tap();
+    await narrowTree.getByText('Папка пуста / Empty folder', { exact: true }).waitFor();
+    const narrowBack = narrowPage.getByRole('button', { name: 'Назад / Back' });
+    await narrowBack.tap();
+    await narrowTree.getByText(fileName, { exact: true }).waitFor();
+    await narrowBack.tap();
+    await narrowPage.locator('#current-path').getByText('Проект / Project', { exact: true }).waitFor();
+    assert(await narrowBack.isDisabled());
+    await narrowContext.close();
+    console.log('Back button, nested folders and narrow mobile header OK');
+
+    // Real Ace modules and tokenizers are used for representative text formats.
+    const syntaxContext = await browser.newContext();
+    const syntaxPage = await syntaxContext.newPage();
+    await syntaxPage.goto(url);
+    const syntaxTree = syntaxPage.locator('#sidebar');
+    await syntaxTree.getByText(dirName, { exact: true }).click();
+    for (const [name, mode] of [['sample.XML', 'xml'], ['sample.json', 'json'], ['sample.yaml', 'yaml'],
+      ['build.gradle', 'groovy'], ['readme.md', 'markdown'], ['custom.unknown', 'text']]) {
+      await syntaxTree.getByText(name, { exact: true }).click();
+      await syntaxPage.locator('#file-status').getByText(dirName + '/' + name, { exact: true }).waitFor();
+      assert.equal(await syntaxPage.evaluate(() => webEditor.session.getMode().$id), 'ace/mode/' + mode, name);
+      if (mode !== 'text') assert(await syntaxPage.evaluate(() => webEditor.session.getTokens(0).some(t => t.type !== 'text')), name);
+    }
+    assert((await syntaxPage.locator('#syntax-status').innerText()).includes('синтаксис не определён'));
+    await syntaxTree.getByText('syntax.smali', { exact: true }).click();
+    await syntaxPage.locator('#file-status').getByText(dirName + '/syntax.smali', { exact: true }).waitFor();
+    const smaliTokens = await syntaxPage.evaluate(() => Array.from({length: 9}, (_, i) => webEditor.session.getTokens(i)));
+    const hasToken = (line, value, type) => smaliTokens[line].some(token => token.value.includes(value) && token.type.includes(type));
+    assert(hasToken(0, '.class', 'keyword'));
+    assert(hasToken(0, 'public', 'storage'));
+    assert(hasToken(0, 'Lexample/Test;', 'support'));
+    assert(hasToken(1, '# comment', 'comment'));
+    assert(hasToken(3, 'const-string', 'keyword'));
+    assert(hasToken(3, 'v0', 'variable'));
+    assert(hasToken(3, '"Hello"', 'string'));
+    assert(hasToken(4, 'go', 'entity'));
+    assert(hasToken(5, ':cond_0', 'entity'));
+    assert(hasToken(7, '0x1', 'numeric'));
+    const longLine = 'L'.repeat(100000);
+    await syntaxPage.evaluate(value => webEditor.session.setValue(value), longLine);
+    const longTokens = await syntaxPage.evaluate(() => webEditor.session.getTokens(0));
+    assert.equal(longTokens.length, 1);
+    assert.equal(longTokens[0].type, 'text');
+    assert.equal(longTokens[0].value, longLine);
+    // Discard only this disposable fixture before testing standalone navigation.
+    syntaxPage.once('dialog', dialog => dialog.accept());
+    // Standalone links also retain the font control and detect JSON syntax.
+    await syntaxPage.goto(root + '/readFile?path=' + encodeURIComponent(dirName + '/sample.json'));
+    await syntaxPage.waitForFunction(() => editor.session.getMode().$id === 'ace/mode/json');
+    await syntaxPage.locator('#font-smaller').click();
+    assert.equal(await syntaxPage.locator('#font-size').innerText(), '14 px');
+    const directText = '{"saved":true}\n';
+    await syntaxPage.evaluate(value => editor.session.setValue(value), directText);
+    const directSave = syntaxPage.waitForResponse(response => response.url() === root + '/saveFile' && response.request().method() === 'POST');
+    await syntaxPage.locator('#btn_save').click();
+    assert.equal((await directSave).status(), 200);
+    assert.equal(fs.readFileSync(path.join(folder, 'sample.json'), 'utf8'), directText);
+    await syntaxContext.close();
+    console.log('Syntax modes and highlighted tokens for XML, JSON, YAML, Gradle, Markdown and Smali OK');
+
     // Navigation and mobile controls must not depend on loading Ace. If the
     // editor library fails, the user can return to files and retry.
     const noAce = await browser.newContext({ viewport: { width: 393, height: 850 }, isMobile: true, hasTouch: true });

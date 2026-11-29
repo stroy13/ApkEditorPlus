@@ -321,14 +321,11 @@ public class HttpServer extends NanoHTTPD {
             return notFound();
         }
 
+        if (isImage(relativePath)) return showImage(relativePath);
         // Detect edit mode
         String editMode = getEditMode(relativePath);
         if (editMode == null) {
-            if (isImage(relativePath)) {
-                return showImage(relativePath);
-            } else {
-                return cannotOpen(relativePath);
-            }
+            return cannotOpen(relativePath);
         } else { // Show editor
             if (editorTemplate == null) {
                 initEditorTemplate();
@@ -349,6 +346,8 @@ public class HttpServer extends NanoHTTPD {
                 return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html);
             } catch (TextFileTooLargeException e) {
                 return reject(Response.Status.BAD_REQUEST, "Файл слишком большой для веб-редактора (максимум 4 МиБ). / File exceeds 4 MiB.");
+            } catch (NotTextException e) {
+                return cannotOpen(relativePath);
             } catch (IOException e) {
                 return notFound();
             }
@@ -368,11 +367,25 @@ public class HttpServer extends NanoHTTPD {
                 if (total > MAX_EDIT_BYTES) throw new TextFileTooLargeException();
                 out.write(buffer, 0, count);
             }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            String text;
+            try {
+                text = StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                        .decode(java.nio.ByteBuffer.wrap(out.toByteArray())).toString();
+            } catch (java.nio.charset.CharacterCodingException e) {
+                throw new NotTextException();
+            }
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (c < 32 && c != '\n' && c != '\r' && c != '\t' && c != '\f') throw new NotTextException();
+            }
+            return text;
         }
     }
 
     private static class TextFileTooLargeException extends IOException { }
+    private static class NotTextException extends IOException { }
 
     private Response fileData(Map<String, String> params) {
         String path = params.get("path");
@@ -382,7 +395,7 @@ public class HttpServer extends NanoHTTPD {
         if (!file.isFile()) return notFound();
         Map<String, Object> data = new java.util.LinkedHashMap<>();
         data.put("path", path);
-        String mode = getEditMode(path);
+        String mode = isImage(path) ? null : getEditMode(path);
         if (mode != null) {
             try {
                 data.put("kind", "text");
@@ -390,6 +403,10 @@ public class HttpServer extends NanoHTTPD {
                 data.put("content", readEditableText(file));
             } catch (TextFileTooLargeException tooLarge) {
                 return reject(Response.Status.BAD_REQUEST, "Файл слишком большой для веб-редактора (максимум 4 МиБ). / File exceeds 4 MiB.");
+            } catch (NotTextException nonText) {
+                data.clear();
+                data.put("path", path);
+                data.put("kind", "unsupported");
             } catch (IOException error) {
                 return reject(Response.Status.INTERNAL_ERROR, "Не удалось прочитать файл. / Cannot read file.");
             }
@@ -450,6 +467,7 @@ public class HttpServer extends NanoHTTPD {
     }
 
     private boolean isImage(String relativePath) {
+        relativePath = relativePath.toLowerCase(java.util.Locale.ROOT);
         return relativePath.endsWith(".png") || relativePath.endsWith(".jpg")
                 || relativePath.endsWith(".jpeg")
                 || relativePath.endsWith(".gif")
@@ -495,38 +513,16 @@ public class HttpServer extends NanoHTTPD {
         }
     }
 
-    // Mode in ACE editor, like java, xml, etc.
+    // Known binary extensions are never decoded as text, even if their bytes happen
+    // to form UTF-8. Other files are strictly validated before they can be edited.
     private String getEditMode(String relativePath) {
-        if (relativePath.endsWith(".xml")) {
-            return "xml";
-        }
-        if (relativePath.endsWith(".java")) {
-            return "java";
-        }
-        if (relativePath.endsWith(".kt")) {
-            return "kotlin";
-        }
-        if (relativePath.endsWith(".css")) {
-            return "css";
-        }
-        if (relativePath.endsWith(".js")) {
-            return "javascript";
-        }
-        if (relativePath.endsWith(".htm") || relativePath.endsWith(".html")) {
-            return "html";
-        }
-        if (relativePath.endsWith(".txt") || relativePath.endsWith(".md")
-                || relativePath.endsWith(".project") || relativePath.endsWith(".gradle")
-                || relativePath.endsWith(".smali")) {
-            return "text";
-        }
-        if (relativePath.endsWith(".c") || relativePath.endsWith(".cpp")) {
-            return "c_cpp";
-        }
-        if (relativePath.endsWith(".py")) {
-            return "python";
-        }
-        return null;
+        String lower = relativePath.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".smali")) return "smali";
+        String[] binary = {".apk", ".apks", ".aab", ".dex", ".odex", ".vdex", ".oat", ".arsc",
+                ".so", ".jar", ".zip", ".class", ".exe", ".dll", ".pdf", ".db", ".sqlite",
+                ".sqlite3", ".webp", ".mp3", ".mp4", ".ogg", ".wav", ".ttf", ".otf"};
+        for (String suffix : binary) if (lower.endsWith(suffix)) return null;
+        return "auto";
     }
 
     private Response notFound() {
@@ -577,19 +573,20 @@ public class HttpServer extends NanoHTTPD {
         if (!node.isEmpty()) {
             int slash = node.lastIndexOf('/');
             String parent = slash < 0 ? "" : node.substring(0, slash);
-            appendFolderLink(entries, parent, "Назад / Up", "←");
+            appendFolderLink(entries, parent, "Назад / Up", "←", true);
         }
         for (File child : sorted) {
             String path = node.isEmpty() ? child.getName() : node + "/" + child.getName();
             if (child.isDirectory()) {
-                appendFolderLink(entries, path, child.getName(), "▸");
+                appendFolderLink(entries, path, child.getName(), "▸", false);
             } else {
                 entries.append("<a class=\"entry\" data-file-url=\"/fileData?path=")
                         .append(escapeHtml(urlEncode(path)))
                         .append("\" href=\"/readFile?path=")
                         .append(escapeHtml(urlEncode(path)))
                         .append("\">")
-                        .append("<span class=\"icon\" aria-hidden=\"true\">•</span><span class=\"name\">")
+                        .append("<span class=\"icon file-icon\" aria-hidden=\"true\">")
+                        .append("<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><path d=\"M6 3.5h8l4 4V20H6z\"/><path d=\"M14 3.5V8h4M9 12h6M9 15h6\"/></svg></span><span class=\"name\">")
                         .append(escapeHtml(child.getName())).append("</span></a>");
             }
         }
@@ -597,14 +594,18 @@ public class HttpServer extends NanoHTTPD {
         return entries.append("</nav>").toString();
     }
 
-    private void appendFolderLink(StringBuilder entries, String path, String label, String icon) {
+    private void appendFolderLink(StringBuilder entries, String path, String label, String icon, boolean parent) {
         String encoded = urlEncode(path);
         String href = path.isEmpty() ? "/" : "/?node=" + encoded;
         String fragment = path.isEmpty() ? "/filetree.htm" : "/filetree.htm?node=" + encoded;
-        entries.append("<a class=\"entry\" data-tree-url=\"").append(escapeHtml(fragment))
+        entries.append("<a class=\"entry\"");
+        if (parent) entries.append(" data-parent=\"true\"");
+        entries.append(" data-tree-url=\"").append(escapeHtml(fragment))
                 .append("\" href=\"").append(escapeHtml(href))
-                .append("\"><span class=\"icon\" aria-hidden=\"true\">").append(icon)
-                .append("</span><span class=\"name\">").append(escapeHtml(label)).append("</span></a>");
+                .append("\"><span class=\"icon\" aria-hidden=\"true\">");
+        if (parent) entries.append(icon);
+        else entries.append("<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><path d=\"M3 5.5h6l2 2h10v11H3z\"/><path d=\"M3 9h18\"/></svg>");
+        entries.append("</span><span class=\"name\">").append(escapeHtml(label)).append("</span></a>");
     }
 
     private Response listFiles(Map<String, String> params) {

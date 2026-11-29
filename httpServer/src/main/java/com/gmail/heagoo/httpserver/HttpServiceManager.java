@@ -53,7 +53,7 @@ public class HttpServiceManager {
             InputStream input = null;
             OutputStream output = null;
             // A new directory ensures upgraded installations do not keep the old web UI.
-            File httpDir = new File(activity.getFilesDir(), "http_server_mobile_v6");
+            File httpDir = new File(activity.getFilesDir(), "http_server_mobile_v7");
             File ready = new File(httpDir, ".ready");
             if (!ready.isFile()) {
                 try {
@@ -73,6 +73,23 @@ public class HttpServiceManager {
                              OutputStream target = new FileOutputStream(new File(httpDir, name))) {
                             IOUtils.copy(asset, target);
                         }
+                    }
+                    // Additional Ace 1.4.1 syntax modes are bundled locally, not downloaded by the browser.
+                    File modesDir = new File(httpDir, "src-min-noconflict");
+                    if (!modesDir.isDirectory()) throw new java.io.IOException("Missing Ace directory");
+                    File modesZip = new File(activity.getFilesDir(), "http_ace_modes.zip");
+                    try {
+                        try (InputStream modes = activity.getAssets().open("web/ace-extra-modes.zip");
+                             OutputStream target = new FileOutputStream(modesZip)) {
+                            IOUtils.copy(modes, target);
+                        }
+                        ZipUtil.unzip(modesZip.getPath(), modesDir.getPath());
+                    } finally {
+                        modesZip.delete();
+                    }
+                    try (InputStream mode = activity.getAssets().open("web/mode-smali.js");
+                         OutputStream target = new FileOutputStream(new File(modesDir, "mode-smali.js"))) {
+                        IOUtils.copy(mode, target);
                     }
                     if (!ready.createNewFile()) throw new java.io.IOException("Cannot mark web assets ready");
                 } catch (Exception e) {

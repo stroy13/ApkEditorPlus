@@ -223,6 +223,7 @@ public class HttpServerSecurityTest {
         assertTrue(index.contains("showEditor()"));
         assertTrue(index.contains("data-tree-url"));
         assertTrue(index.contains("id=\"sidebar\""));
+        assertTrue(index.contains("id=\"back\""));
         assertTrue(index.contains("id=\"folder-status\""));
         assertTrue(index.contains("function ensureAce()"));
         assertFalse(index.contains("<script src=\"/src-min-noconflict/ace.js\""));
@@ -265,7 +266,7 @@ public class HttpServerSecurityTest {
         assertTrue(nested.contains("__ENTRIES__ &amp; &lt;folder&gt;"));
         assertTrue(nested.contains("/readFile?path=" + enc(dirName + "/" + fileName)));
         assertTrue(nested.contains("__LOCATION__ &amp; &quot;test&quot;.txt"));
-        assertTrue(nested.contains("data-tree-url=\"/filetree.htm\" href=\"/\""));
+        assertTrue(nested.contains("data-parent=\"true\" data-tree-url=\"/filetree.htm\" href=\"/\""));
         String index = body(request("/?node=" + enc(dirName), "GET", cookie));
         assertTrue(index.contains("__ENTRIES__ &amp; &lt;folder&gt;"));
         assertTrue(index.contains("__LOCATION__ &amp; &quot;test&quot;.txt"));
@@ -284,7 +285,7 @@ public class HttpServerSecurityTest {
         com.google.gson.JsonObject data = JsonParser.parseString(body(request("/fileData?path=" + enc(name), "GET", cookie))).getAsJsonObject();
         assertEquals(name, data.get("path").getAsString());
         assertEquals("text", data.get("kind").getAsString());
-        assertEquals("text", data.get("mode").getAsString());
+        assertEquals("smali", data.get("mode").getAsString());
         assertEquals(text, data.get("content").getAsString());
         File huge = new File(project, "large.smali");
         try (java.io.RandomAccessFile output = new java.io.RandomAccessFile(huge, "rw")) {
@@ -293,6 +294,48 @@ public class HttpServerSecurityTest {
         assertEquals(400, status(request("/fileData?path=large.smali", "GET", cookie)));
         assertEquals(400, status(request("/readFile?path=large.smali", "GET", cookie)));
         assertEquals(200, status(request("/listFiles", "GET", cookie)));
+    }
+
+    @Test public void additionalSyntaxModesAreBundledOffline() throws Exception {
+        File assets = new File("httpServer/src/main/assets/web");
+        if (!assets.isDirectory()) assets = new File("src/main/assets/web");
+        assertTrue(new File(assets, "ACE-LICENSE.txt").isFile());
+        assertTrue(new File(assets, "mode-smali.js").isFile());
+        try (ZipFile modes = new ZipFile(new File(assets, "ace-extra-modes.zip"))) {
+            for (String name : new String[]{"ext-modelist.js", "mode-json.js", "mode-yaml.js", "mode-groovy.js",
+                    "mode-markdown.js", "mode-xml.js", "mode-java.js", "mode-kotlin.js"}) {
+                assertNotNull(name, modes.getEntry(name));
+            }
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = modes.entries();
+            int count = 0;
+            while (entries.hasMoreElements()) {
+                String name = entries.nextElement().getName();
+                assertFalse(name.contains("/"));
+                assertFalse(name.contains("\\"));
+                assertTrue(name, name.equals("ext-modelist.js") || name.startsWith("mode-"));
+                count++;
+            }
+            assertTrue(count > 100);
+        }
+    }
+
+    @Test public void recognizesTextBeyondOriginalExtensionsWithoutDecodingBinary() throws Exception {
+        Files.write(new File(project, "build.gradle").toPath(), "plugins { id 'test' }\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(project, "strings.json").toPath(), "{\"key\":\"value\"}\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(project, "custom.unknown").toPath(), "текст\r\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(project, "bad.unknown").toPath(), new byte[]{(byte) 0xff, 0});
+        Files.write(new File(project, "bin.unknown").toPath(), new byte[]{'a', 0, 'b'});
+        Files.write(new File(project, "classes.dex").toPath(), "dex\n".getBytes(StandardCharsets.UTF_8));
+        for (String name : new String[]{"build.gradle", "strings.json", "custom.unknown"}) {
+            com.google.gson.JsonObject data = JsonParser.parseString(body(request("/fileData?path=" + name, "GET", cookie))).getAsJsonObject();
+            assertEquals(name, "text", data.get("kind").getAsString());
+            assertEquals(name, "auto", data.get("mode").getAsString());
+        }
+        for (String name : new String[]{"bad.unknown", "bin.unknown", "classes.dex"}) {
+            com.google.gson.JsonObject data = JsonParser.parseString(body(request("/fileData?path=" + name, "GET", cookie))).getAsJsonObject();
+            assertEquals(name, "unsupported", data.get("kind").getAsString());
+        }
+        assertTrue(body(request("/readFile?path=bin.unknown", "GET", cookie)).contains("нельзя открыть как текст"));
     }
 
     @Test public void preservesContentAndEscapesFilenames() throws Exception {

@@ -8,71 +8,177 @@
   <style>
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    html, body { margin: 0; height: 100%; font: 16px system-ui, sans-serif; }
-    body { display: flex; flex-direction: column; background: #20262c; color: #f1f4f8; }
-    header { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px;
-             background: #18212c; border-bottom: 1px solid #3b4855; }
-    header strong { flex: 1; padding-left: 6px; font-size: 16px; }
-    button { min-height: 42px; padding: 8px 14px; border: 1px solid #687c90;
-             border-radius: 6px; color: inherit; background: #2b3b4b; font: inherit; cursor: pointer; }
-    button:disabled { opacity: .55; cursor: default; }
+    html, body { margin: 0; height: 100%; font: 15px system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; background: #111821; color: #e8eef5; }
+    button { font: inherit; cursor: pointer; touch-action: manipulation; }
+    button:focus-visible, a:focus-visible { outline: 2px solid #88c8ff; outline-offset: -2px; }
+    button:disabled { cursor: default; }
+    header { flex: none; display: flex; align-items: center; gap: 24px; padding: 10px 16px;
+      background: #17212d; border-bottom: 1px solid #293847; }
+    .appbar { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+    #back { flex: none; min-height: 44px; padding: 0 13px; border: 1px solid #354858;
+      border-radius: 10px; color: #e2edf8; background: #202e3c; font-weight: 600; }
+    #back:active { background: #30465a; }
+    #back:disabled { opacity: .45; }
+    .path-block { min-width: 0; flex: 1; }
+    .path-label { display: block; color: #92a8ba; font-size: 10px; font-weight: 700;
+      letter-spacing: .12em; line-height: 1.3; text-transform: uppercase; }
+    #current-path { display: block; overflow: hidden; color: #edf4fa; font-size: 14px;
+      font-weight: 600; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+    .brand-mark { display: grid; place-items: center; flex: none; width: 34px; height: 34px;
+      border: 1px solid #42647d; border-radius: 10px; color: #a4d8fa; background: #213a4e;
+      font-size: 11px; font-weight: 800; letter-spacing: -.03em; }
+    .mode-switch { display: flex; flex: none; gap: 3px; padding: 3px; background: #0f1822;
+      border: 1px solid #2b3c4c; border-radius: 11px; }
+    .mode-switch button { min-height: 44px; min-width: 120px; padding: 7px 12px; border: 0;
+      border-radius: 8px; color: #9fb0bf; background: transparent; font-size: 13px; font-weight: 600; }
+    .mode-switch button[aria-pressed="true"] { color: #ecf7ff; background: #304b61;
+      box-shadow: inset 0 0 0 1px #496b84; }
+    .mode-switch button:active { background: #294154; }
     main { display: flex; flex: 1; min-height: 0; }
     #sidebar { width: 300px; min-width: 200px; max-width: 40%; overflow: auto;
-               background: #f4f7fa; color: #172633; }
-    #sidebar nav { padding: 8px; }
-    #sidebar .location { padding: 8px 10px; overflow-wrap: anywhere; font-weight: bold; }
-    #sidebar a.entry { display: flex; align-items: center; min-height: 48px; padding: 9px 10px;
-      text-decoration: none; color: #173a50; border-bottom: 1px solid #dae2e9;
+      background: #111a24; color: #e0eaf2; border-right: 1px solid #293847; }
+    .section-label { padding: 16px 16px 8px; color: #91a6b7; font-size: 10px; font-weight: 700;
+      letter-spacing: .12em; text-transform: uppercase; }
+    #sidebar nav { padding: 0 8px 12px; }
+    #sidebar .location { padding: 8px 10px; overflow-wrap: anywhere; font-weight: 600; }
+    .js-ready #sidebar .location { display: none; }
+    #sidebar a.entry { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 9px 10px;
+      text-decoration: none; color: #dce7ef; border-radius: 8px; border-bottom: 1px solid #21313e;
       -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-    #sidebar a.entry:focus-visible { outline: 2px solid #4169ad; outline-offset: -2px; }
-    #sidebar a.entry:active { background: #cfdeec; }
-    #sidebar .icon { width: 30px; flex: none; color: #456986; }
-    #sidebar .name { min-width: 0; overflow-wrap: anywhere; }
-    #sidebar .empty { padding: 12px; }
-    #folder-status { padding: 10px; background: #fff0cf; color: #49310b; overflow-wrap: anywhere; }
+    #sidebar a.entry:hover { background: #1c2c3b; }
+    #sidebar a.entry[aria-current="true"] { background: #263e50; color: #fff; }
+    #sidebar a.entry:active { background: #294052; }
+    #sidebar a[data-parent] { color: #a8c6dd; }
+    #sidebar a[data-tree-url]:not([data-parent])::after { content: '›'; margin-left: auto;
+      padding-left: 8px; color: #748d9f; font-size: 21px; }
+    #sidebar .icon { display: inline-flex; align-items: center; justify-content: center; width: 24px;
+      height: 24px; flex: none; color: #87badd; font-size: 20px; }
+    #sidebar .icon.file-icon { color: #829bad; }
+    #sidebar .icon svg { width: 19px; height: 19px; }
+    #sidebar .name { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+    #sidebar .empty { padding: 12px; color: #a2b3c0; }
+    #folder-status { margin: 0 8px 6px; padding: 10px; border-radius: 8px; background: #493926;
+      color: #ffdfad; overflow-wrap: anywhere; }
     #folder-status:empty { display: none; }
-    #folder-status a { color: #173a50; }
-    #content { display: flex; flex-direction: column; flex: 1; min-width: 0; background: #fff; color: #172633; }
-    #file-status { padding: 10px; overflow-wrap: anywhere; }
+    #folder-status a { color: #c5e6ff; }
+    #content { display: flex; flex-direction: column; flex: 1; min-width: 0; background: #1d1f21; color: #e7edf2; }
+    #file-status { padding: 11px 14px 7px; color: #e1eaf1; font-size: 13px; overflow-wrap: anywhere; }
     #editor-host { position: relative; flex: 1; min-height: 0; }
-    #web-editor { position: absolute; inset: 0; }
+    #web-editor { position: absolute; inset: 0; background: #1d1f21; color: #e7edf2; }
+    #web-editor:not(.ace-tomorrow-night) .ace_gutter { background: #24282b; color: #98a8b3; }
     #preview { min-height: 0; max-width: 100%; max-height: 100%; object-fit: contain; }
-    #save-panel { display: flex; justify-content: flex-end; padding: 6px 12px; background: #dee7f1; }
+    #syntax-status { padding: 0 14px 8px; font-size: 11px; color: #9db0be; }
+    #save-panel { display: flex; gap: 6px; align-items: center; padding: 8px 12px;
+      background: #17212d; border-top: 1px solid #293847; }
+    #save-panel button { min-height: 44px; border: 1px solid #3b5061; border-radius: 9px;
+      color: #e2edf5; background: #243443; font-weight: 600; }
+    #save-panel .font-control { min-width: 42px; padding: 6px 8px; }
+    #font-size { min-width: 42px; text-align: center; color: #b8c8d4; font-size: 12px; }
+    #btn_save { margin-left: auto; padding: 7px 14px; border-color: #5bb5ee !important;
+      background: #3999d5 !important; color: #081b2a !important; }
+    #btn_save:disabled { border-color: #354757 !important; background: #263746 !important; color: #93a5b3 !important; }
+    @media (min-width: 701px) { .mode-switch { display: none; } }
     @media (max-width: 700px) {
-      header strong { display: none; }
-      header button { flex: 1; min-width: 0; padding: 8px 4px; font-size: 14px; }
-      #sidebar, #content { max-width: none; width: 100%; flex: 1; }
+      header { display: block; padding: 9px 12px 8px; }
+      .appbar { min-height: 42px; }
+      .mode-switch { margin-top: 9px; }
+      .mode-switch button { flex: 1; min-width: 0; }
+      #sidebar, #content { max-width: none; width: 100%; flex: 1; border-right: 0; }
       body.show-tree #content, body.show-editor #sidebar { display: none; }
     }
   </style>
 </head>
 <body class="show-tree">
   <header>
-    <strong>APK Editor Plus</strong>
-    <button type="button" id="files" onclick="showTree()">Файлы / Files</button>
-    <button type="button" id="editor" onclick="showEditor()">Редактор / Editor</button>
+    <div class="appbar">
+      <button type="button" id="back" aria-label="Назад / Back" disabled>← Назад</button>
+      <div class="path-block"><span class="path-label">Путь / Location</span><strong id="current-path" aria-live="polite">Файлы / Files</strong></div>
+      <span class="brand-mark" aria-label="APK Editor Plus">AE+</span>
+    </div>
+    <div class="mode-switch" aria-label="Раздел / Section">
+      <button type="button" id="files" onclick="showTree()" aria-pressed="true">Файлы / Files</button>
+      <button type="button" id="editor" onclick="showEditor()" aria-pressed="false">Редактор / Editor</button>
+    </div>
   </header>
   <main>
-    <div id="sidebar"><div id="folder-status" role="status" aria-live="polite"></div>__FILE_NAV__</div>
+    <div id="sidebar"><div class="section-label">Содержимое / Contents</div><div id="folder-status" role="status" aria-live="polite"></div>__FILE_NAV__</div>
     <section id="content" aria-label="Редактор / Editor">
       <div id="file-status" role="status">Выберите файл в списке. / Select a file from the list.</div>
+      <div id="syntax-status" role="status" hidden></div>
       <div id="editor-host" hidden><div id="web-editor"></div></div>
       <img id="preview" alt="Изображение / Image" hidden>
-      <div id="save-panel" hidden><button type="button" id="btn_save" disabled>Сохранить / Save</button></div>
+      <div id="save-panel" hidden>
+        <button type="button" class="font-control" id="font-smaller" aria-label="Уменьшить шрифт / Smaller font">A−</button>
+        <output id="font-size" aria-live="polite">16 px</output>
+        <button type="button" class="font-control" id="font-larger" aria-label="Увеличить шрифт / Larger font">A+</button>
+        <button type="button" id="btn_save" disabled>Сохранить / Save</button>
+      </div>
     </section>
   </main>
   <script>
-    function showTree() { document.body.className = 'show-tree'; }
-    function showEditor() { document.body.className = 'show-editor'; if (window.webEditor) window.webEditor.resize(); }
+    function showTree() { document.body.className = 'show-tree'; updateBackButton(); }
+    function showEditor() { document.body.className = 'show-editor'; updateBackButton(); if (window.webEditor) window.webEditor.resize(); }
     var sidebar = document.getElementById('sidebar');
+    var backButton = document.getElementById('back');
+    var pathLabel = document.getElementById('current-path');
+    var filesButton = document.getElementById('files');
+    var editorButton = document.getElementById('editor');
+    function isMobileEditor() {
+      return document.body.className === 'show-editor' && window.matchMedia('(max-width: 700px)').matches;
+    }
+    function updateBackButton() {
+      var toFiles = isMobileEditor();
+      backButton.disabled = !toFiles && !sidebar.querySelector('a[data-parent]');
+      backButton.title = toFiles ? 'К файлам / Back to files' : 'На уровень выше / Parent folder';
+      var location = sidebar.querySelector('.location');
+      pathLabel.textContent = location ? location.textContent : 'Проект / Project';
+      pathLabel.title = pathLabel.textContent;
+      filesButton.setAttribute('aria-pressed', document.body.className === 'show-tree' ? 'true' : 'false');
+      editorButton.setAttribute('aria-pressed', document.body.className === 'show-editor' ? 'true' : 'false');
+    }
+    backButton.addEventListener('click', function() {
+      if (isMobileEditor()) { showTree(); return; }
+      var parent = sidebar.querySelector('a[data-parent]');
+      if (parent) parent.click();
+    });
+    window.addEventListener('resize', updateBackButton);
+    updateBackButton();
     var statusLine = document.getElementById('file-status');
     var folderStatus = document.getElementById('folder-status');
     var editorHost = document.getElementById('editor-host');
     var preview = document.getElementById('preview');
     var savePanel = document.getElementById('save-panel');
     var saveButton = document.getElementById('btn_save');
+    var syntaxStatus = document.getElementById('syntax-status');
+    var fontSizeLabel = document.getElementById('font-size');
+    var smaller = document.getElementById('font-smaller');
+    var larger = document.getElementById('font-larger');
+    var fontSize = 16;
+    try {
+      var savedSize = Number(localStorage.getItem('apkeditor-font-size'));
+      if (Number.isInteger(savedSize) && savedSize >= 8 && savedSize <= 32) fontSize = savedSize;
+    } catch (ignored) {}
+    function updateFontSize() {
+      fontSizeLabel.textContent = fontSize + ' px';
+      smaller.disabled = fontSize <= 8;
+      larger.disabled = fontSize >= 32;
+      if (window.webEditor) { window.webEditor.setFontSize(fontSize + 'px'); window.webEditor.resize(); }
+      try { localStorage.setItem('apkeditor-font-size', String(fontSize)); } catch (ignored) {}
+    }
+    smaller.addEventListener('click', function() { fontSize = Math.max(8, fontSize - 2); updateFontSize(); });
+    larger.addEventListener('click', function() { fontSize = Math.min(32, fontSize + 2); updateFontSize(); });
+    updateFontSize();
     var csrf = document.querySelector('meta[name="apkeditor-csrf"]').content;
     var currentPath = null;
+    var displayedPath = null;
+    function updateFileSelection() {
+      sidebar.querySelectorAll('a[data-file-url]').forEach(function(link) {
+        var path = new URL(link.href).searchParams.get('path');
+        if (displayedPath !== null && path === displayedPath) link.setAttribute('aria-current', 'true');
+        else link.removeAttribute('aria-current');
+      });
+    }
     var dirty = false;
     var revision = 0;
     var settingText = false;
@@ -145,12 +251,45 @@
       });
       return acePromise;
     }
+    function loadAceModule(name) {
+      return new Promise(function(resolve) {
+        var done = false;
+        var timer = setTimeout(function() { if (!done) { done = true; resolve(null); } }, 6000);
+        try {
+          ace.config.loadModule(name, function(module) {
+            if (done) return;
+            done = true; clearTimeout(timer); resolve(module || null);
+          });
+        } catch (ignored) { if (!done) { done = true; clearTimeout(timer); resolve(null); } }
+      });
+    }
+    function selectSyntax(path, requested) {
+      if (requested === 'smali') return Promise.resolve('ace/mode/smali');
+      var lower = path.toLowerCase();
+      if (/\.gradle$/.test(lower)) return Promise.resolve('ace/mode/groovy');
+      if (/\.gradle\.kts$/.test(lower)) return Promise.resolve('ace/mode/kotlin');
+      return loadAceModule('ace/ext/modelist').then(function(modelist) {
+        return modelist ? modelist.getModeForPath(path).mode : 'ace/mode/text';
+      });
+    }
+    // Ace tokenizes a complete line at once. Keep pathological long lines
+    // editable without running language regexes over them on the UI thread.
+    function limitLongLines(mode) {
+      var tokenizer = mode.getTokenizer();
+      var tokenize = tokenizer.getLineTokens;
+      tokenizer.getLineTokens = function(line, state, row) {
+        if (line.length > 8192) return { tokens: [{ type: 'text', value: line }], state: state || 'start' };
+        return tokenize.call(tokenizer, line, state, row);
+      };
+      return mode;
+    }
     function makeEditor() {
       if (window.webEditor) return window.webEditor;
       if (!window.ace) throw new Error('Не удалось загрузить редактор. / Editor unavailable.');
       var editor = ace.edit('web-editor');
-      editor.setFontSize('16px');
-      editor.setTheme('ace/theme/dreamweaver');
+      editor.setFontSize(fontSize + 'px');
+      editor.session.setUseWorker(false);
+      editor.setTheme('ace/theme/tomorrow_night');
       editor.session.on('change', function() {
         if (!settingText) { revision++; dirty = true; saveButton.disabled = saving; }
       });
@@ -179,6 +318,10 @@
           if (data.kind === 'text') {
             if (typeof data.content !== 'string' || typeof data.mode !== 'string') throw new Error('Invalid text response');
             return ensureAce().then(function() {
+              return selectSyntax(data.path, data.mode);
+            }).then(function(modeName) {
+              return loadAceModule(modeName).then(function(mode) { return { name: modeName, module: mode }; });
+            }).then(function(syntax) {
               if (sequence !== lastFileRequest) return;
               if (revision !== originalRevision || currentPath !== originalPath) {
                 status('Текст изменился во время загрузки. Новые изменения сохранены в редакторе.');
@@ -187,8 +330,15 @@
               var editor = makeEditor();
               settingText = true;
               try { editor.session.setValue(data.content); } finally { settingText = false; }
-              editor.session.setMode('ace/mode/' + data.mode);
+              if (syntax.module && syntax.module.Mode) editor.session.setMode(limitLongLines(new syntax.module.Mode()));
+              else editor.session.setMode('ace/mode/text');
+              syntaxStatus.hidden = false;
+              syntaxStatus.textContent = !syntax.module ? 'Подсветка недоступна — обычный текст.'
+                : syntax.name === 'ace/mode/text' ? 'Обычный текст: синтаксис не определён.'
+                : 'Синтаксис: ' + syntax.name.substring('ace/mode/'.length);
               currentPath = data.path;
+              displayedPath = data.path;
+              updateFileSelection();
               dirty = false;
               preview.hidden = true;
               editorHost.hidden = false;
@@ -199,9 +349,12 @@
             });
           } else if (data.kind === 'image' || data.kind === 'unsupported') {
             currentPath = null;
+            displayedPath = data.path;
+            updateFileSelection();
             dirty = false;
             editorHost.hidden = true;
             savePanel.hidden = true;
+            syntaxStatus.hidden = true;
             preview.hidden = data.kind !== 'image';
             if (data.kind === 'image') preview.src = '/readImage?path=' + encodeURIComponent(data.path);
             status(data.kind === 'image' ? data.path : 'Этот формат нельзя открыть как текст: ' + data.path);
@@ -256,6 +409,8 @@
           var previous = sidebar.querySelector('nav');
           if (!nav || !previous) throw new Error('Invalid folder response');
           sidebar.replaceChild(document.importNode(nav, true), previous);
+          updateBackButton();
+          updateFileSelection();
           folderStatus.textContent = '';
           try { history.replaceState(null, '', destination); } catch (ignored) {}
           sidebar.scrollTop = 0;
@@ -269,6 +424,7 @@
           folderStatus.appendChild(fallback);
         });
     });
+    document.documentElement.classList.add('js-ready');
   </script>
 </body>
 </html>
