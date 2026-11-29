@@ -1247,13 +1247,13 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         this.searchOptionCase = (ImageView) findViewById(R.id.imageview_insensitive_check);
         updateSearchOption();
         AutoCompleteTextView editView = (AutoCompleteTextView) findViewById(R.id.keyword_edit);
-        this.strKeywordAdapter = new AutoCompleteAdapter(getApplicationContext(), "string_keywords");
+        this.strKeywordAdapter = new AutoCompleteAdapter(this, "string_keywords");
         editView.setAdapter(this.strKeywordAdapter);
         AutoCompleteTextView editView2 = (AutoCompleteTextView) findViewById(R.id.et_res_keyword);
-        this.resKeywordAdapter = new AutoCompleteAdapter(getApplicationContext(), "res_keywords");
+        this.resKeywordAdapter = new AutoCompleteAdapter(this, "res_keywords");
         editView2.setAdapter(this.resKeywordAdapter);
         AutoCompleteTextView editView3 = (AutoCompleteTextView) findViewById(R.id.mf_keyword);
-        this.mfKeywordAdapter = new AutoCompleteAdapter(getApplicationContext(), "mf_keywords");
+        this.mfKeywordAdapter = new AutoCompleteAdapter(this, "mf_keywords");
         editView3.setAdapter(this.mfKeywordAdapter);
     }
 

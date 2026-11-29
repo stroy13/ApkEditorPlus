@@ -233,7 +233,7 @@ public class ApkInfoExActivity extends ApkInfoActivity {
             AlertDialog.Builder builder = new AlertDialog.Builder(ApkInfoExActivity.this);
             builder.setTitle(R.string.search);
             builder.setMessage(R.string.pls_input_keyword);
-            AutoCompleteAdapter adapter = new AutoCompleteAdapter(ApkInfoExActivity.this.getApplicationContext(), "res_keywords");
+            AutoCompleteAdapter adapter = new AutoCompleteAdapter(ApkInfoExActivity.this, "res_keywords");
             LinearLayout linearLayout = new LinearLayout(ApkInfoExActivity.this);
             linearLayout.setOrientation(1);
             linearLayout.setLayoutParams(new ViewGroup.LayoutParams(-1, -2));
