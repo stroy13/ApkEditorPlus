@@ -21,6 +21,15 @@ public class FileUtilSafetyTest {
         assertEquals(1, folder.getRoot().list().length);
     }
 
+    @Test public void textLineSavePreservesEmptyAndTrailingLines() throws Exception {
+        File target = folder.newFile("lines.txt");
+        for (String text : new String[] { "", "abc", "abc\n", "abc\n\n", "Привет\nмир" }) {
+            java.util.List<String> lines = java.util.Arrays.asList(text.split("\n", -1));
+            FileUtil.writeTextLines(target.getPath(), lines);
+            assertEquals(text, new String(Files.readAllBytes(target.toPath()), StandardCharsets.UTF_8));
+        }
+    }
+
     @Test public void failedPublishKeepsDestinationAndRemovesTemporaryFile() throws Exception {
         File directory = folder.newFolder("destination");
         File marker = new File(directory, "marker");

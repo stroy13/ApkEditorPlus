@@ -44,9 +44,7 @@ public class ProcessingDialog extends Dialog {
                 // Call back to the task which is mainly for UI change
                 processor.afterProcess();
 
-                if (errMsg != null) {
-                    showTip("Failed: " + errMsg);
-                } else if (successTipResId > 0) {
+                if (errMsg == null && successTipResId > 0) {
                     showTip(successTipResId);
                 }
 
@@ -79,15 +77,20 @@ public class ProcessingDialog extends Dialog {
         @Override
         public void run() {
             String errMsg = null;
+            Exception failure = null;
 
             ProcessingDialog dlg = dlgRef.get();
             if (dlg != null) {
                 try {
                     dlg.processor.process();
                 } catch (Exception e) {
-                    errMsg = e.getMessage();
+                    failure = e;
+                    errMsg = e.getMessage() != null ? e.getMessage() : e.toString();
                 }
                 dlg.processCompleted(errMsg);
+                if (failure != null) {
+                    NonFatalErrorReporter.report("Processing operation failed: " + dlg.processor.getClass().getName(), failure);
+                }
             }
         }
 

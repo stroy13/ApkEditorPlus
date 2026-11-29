@@ -31,6 +31,8 @@ import com.gmail.heagoo.common.PathUtil;
 import com.gmail.heagoo.common.SDCard;
 import com.gmail.heagoo.neweditor.ColorTheme;
 import com.gmail.heagoo.neweditor.Document;
+import com.gmail.heagoo.neweditor.TextFileLoader;
+import com.gmail.heagoo.common.NonFatalErrorReporter;
 import com.gmail.heagoo.neweditor.EditorStatusBar;
 import com.gmail.heagoo.neweditor.ParserRule;
 import java.io.File;
@@ -70,6 +72,7 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
     private String strSelected;
     private TextEditBigListHelper textEditor;
     private boolean textLoaded;
+    private int loadedFileIndex = -1;
     private ToggleButton toggleIgnoreCase;
     private ToggleButton toggleRegularExpression;
     private boolean wasOpenedDrawer;
@@ -171,7 +174,8 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
                 unsavedFilePath = getCurrentFilePath() + ".tmp";
             }
             try {
-                this.curDocument.save(unsavedFilePath, (Context) this);
+                // The editable buffer is held by the list, not by Document.
+                FileUtil.writeTextLines(unsavedFilePath, this.textEditor.getTextLines());
                 outState.putString("unsavedFilePath", unsavedFilePath);
             } catch (IOException e2) {
             }
@@ -364,6 +368,9 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
 
     private void doReloadWithCheck(final int fileIdxOffset) {
         Document document = this.curDocument;
+        if (document == null) {
+            return;
+        }
         boolean docChanged = document.changed();
         if (docChanged) {
             new AlertDialog.Builder(this).setMessage(R.string.save_changes_tip).setPositiveButton(R.string.save, new DialogInterface.OnClickListener() {
@@ -543,7 +550,7 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
             private boolean saved;
             @Override
             public void process() throws Exception {
-                FileUtil.writeToFile(TextEditBigActivity.this.getCurrentFilePath(), TextEditBigActivity.this.textEditor.getTextLines());
+                FileUtil.writeTextLines(TextEditBigActivity.this.getCurrentFilePath(), TextEditBigActivity.this.textEditor.getTextLines());
                 saved = true;
             }
 
@@ -824,6 +831,9 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
         private boolean htmlAvailable;
         private List<String> loadedLines;
         private boolean loadSucceed;
+        private String loadError;
+        private Throwable loadFailure;
+        private Document loadedDocument;
         private String syntaxFileName;
 
         private TextLoader() {
@@ -834,7 +844,10 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
             this.curFilePath = TextEditBigActivity.this.fileList.get(TextEditBigActivity.this.curFileIndex);
             TextEditBigActivity.this.curStartLine = TextEditBigActivity.this.startLineList.get(TextEditBigActivity.this.curFileIndex).intValue();
             this.syntaxFileName = TextEditBigActivity.this.syntaxFileList.get(TextEditBigActivity.this.curFileIndex);
-            TextEditBigActivity.this.setCurrentFilePath(this.curFilePath);
+            showFileInfo();
+        }
+
+        private void showFileInfo() {
             TextEditBigActivity.this.editorStatus.setFileName(TextEditBigActivity.this.getDisplayName(this.curFilePath));
             TextEditBigActivity.this.editorStatus.setSyntaxFromFile(TextEditBigActivity.this.getDisplayName(this.curFilePath), this.syntaxFileName);
             TextEditBigActivity.this.editorStatus.setPosition(1, 1);
@@ -853,23 +866,29 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
 
         @Override
         public Boolean doInBackground(Void... params) {
-            Document document = new Document(TextEditBigActivity.this, new File(this.curFilePath), this.syntaxFileName);
             try {
-                if (TextEditBigActivity.this.unsavedFilePath != null) {
-                    document.load(TextEditBigActivity.this, TextEditBigActivity.this.unsavedFilePath, R.string.error_file_too_big);
+                Document document = new Document(TextEditBigActivity.this, new File(this.curFilePath), this.syntaxFileName);
+                String unsavedPath = TextEditBigActivity.this.unsavedFilePath;
+                document.load(TextEditBigActivity.this, unsavedPath != null ? unsavedPath : this.curFilePath,
+                        R.string.error_big_editor_file_too_big, TextFileLoader.BIG_LIMIT_BYTES);
+                if (unsavedPath != null) {
                     document.setChanged(true);
-                    new File(TextEditBigActivity.this.unsavedFilePath).delete();
-                    TextEditBigActivity.this.unsavedFilePath = null;
-                } else {
-                    document.load(TextEditBigActivity.this, this.curFilePath, R.string.error_file_too_big);
                 }
-                TextEditBigActivity.this.curDocument = document;
                 // Split off the UI thread. Large-file mode must not spend the
                 // first frame running a regex over the complete document.
                 this.loadedLines = TextEditBigListHelper.splitLines(document.getText());
+                this.loadedDocument = document;
                 this.loadSucceed = true;
             } catch (IOException e) {
-                this.loadSucceed = false;
+                this.loadError = e.getMessage();
+                this.loadFailure = e;
+            } catch (OutOfMemoryError e) {
+                // A byte limit cannot bound the number of line objects, and
+                // available heap varies between devices.
+                this.loadedLines = null;
+                this.loadedDocument = null;
+                this.loadError = TextEditBigActivity.this.getString(R.string.error_big_editor_not_enough_memory);
+                this.loadFailure = e;
             }
             this.htmlAvailable = TextEditBase.isXml(this.curFilePath) || TextEditBase.isSmali(this.curFilePath);
             return null;
@@ -877,7 +896,17 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
 
         @Override
         public void onPostExecute(Boolean result) {
+            if (TextEditBigActivity.this.isFinishing() || TextEditBigActivity.this.isDestroyed()) {
+                return;
+            }
             if (this.loadSucceed) {
+                if (TextEditBigActivity.this.unsavedFilePath != null) {
+                    new File(TextEditBigActivity.this.unsavedFilePath).delete();
+                    TextEditBigActivity.this.unsavedFilePath = null;
+                }
+                TextEditBigActivity.this.curDocument = this.loadedDocument;
+                TextEditBigActivity.this.loadedFileIndex = TextEditBigActivity.this.curFileIndex;
+                TextEditBigActivity.this.setCurrentFilePath(this.curFilePath);
                 TextEditBigActivity.this.textLoaded = true;
                 TextEditBigActivity.this.textEditor.setDocument(TextEditBigActivity.this.curDocument);
                 TextEditBigActivity.this.textEditor.setText(this.loadedLines);
@@ -885,7 +914,18 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
                 TextEditBigActivity.this.updateSaveState();
                 return;
             }
-            Toast.makeText((Context) TextEditBigActivity.this, (CharSequence) ("Failed to open " + this.curFilePath), 1).show();
+            String failedFilePath = this.curFilePath;
+            if (TextEditBigActivity.this.loadedFileIndex >= 0) {
+                TextEditBigActivity.this.curFileIndex = TextEditBigActivity.this.loadedFileIndex;
+                this.curFilePath = TextEditBigActivity.this.fileList.get(TextEditBigActivity.this.curFileIndex);
+                this.syntaxFileName = TextEditBigActivity.this.syntaxFileList.get(TextEditBigActivity.this.curFileIndex);
+                showFileInfo();
+            }
+            String message = this.loadError;
+            if (message == null || message.isEmpty()) {
+                message = "Failed to open " + failedFilePath;
+            }
+            NonFatalErrorReporter.report(message + "\n" + failedFilePath, this.loadFailure);
         }
     }
 }

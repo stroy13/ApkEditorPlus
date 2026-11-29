@@ -5,6 +5,7 @@ import android.app.Application;
 import android.os.Build;
 import android.os.Bundle;
 import com.gmail.heagoo.common.EditorTheme;
+import com.gmail.heagoo.common.NonFatalErrorReporter;
 
 public class ApkEditorApplication extends Application {
     @Override
@@ -48,5 +49,6 @@ public class ApkEditorApplication extends Application {
             public void onActivityDestroyed(Activity a) {
             }
         });
+        NonFatalErrorReporter.install(this);
     }
 }

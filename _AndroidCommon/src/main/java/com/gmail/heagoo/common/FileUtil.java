@@ -60,6 +60,18 @@ public class FileUtil {
         });
     }
 
+    /** Write a line buffer exactly, including an empty final line only when present. */
+    public static void writeTextLines(String fileName, List<String> lines) throws IOException {
+        writeAtomically(fileName, out -> {
+            BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8));
+            for (int i = 0; i < lines.size(); i++) {
+                if (i > 0) writer.write("\n");
+                writer.write(lines.get(i));
+            }
+            writer.flush();
+        });
+    }
+
     public static void copyFile(String srcFilePath, String dstFilePath)
             throws IOException {
         FileInputStream fis = null;

@@ -40,6 +40,7 @@ import com.gmail.heagoo.common.SDCard;
 import com.gmail.heagoo.neweditor.AsyncSyntaxController;
 import com.gmail.heagoo.neweditor.ColorTheme;
 import com.gmail.heagoo.neweditor.Document;
+import com.gmail.heagoo.common.NonFatalErrorReporter;
 import com.gmail.heagoo.neweditor.EditorStatusBar;
 import com.gmail.heagoo.neweditor.ObEditText;
 import com.gmail.heagoo.neweditor.ObScrollView;
@@ -1194,6 +1195,7 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
         private String curFilePath;
         private boolean htmlAvailable;
         private boolean loadSucceed;
+        private IOException loadError;
         private String syntaxFileName;
 
         private TextLoader() {
@@ -1237,6 +1239,7 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
                 this.loadSucceed = true;
             } catch (IOException e) {
                 this.loadSucceed = false;
+                this.loadError = e;
             }
             this.htmlAvailable = TextEditBase.isXml(this.curFilePath) || TextEditBase.isSmali(this.curFilePath);
             return null;
@@ -1260,7 +1263,7 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
                 TextEditNormalActivity.this.updateSaveState();
                 return;
             }
-            Toast.makeText((Context) TextEditNormalActivity.this, (CharSequence) ("Failed to open " + this.curFilePath), 1).show();
+            NonFatalErrorReporter.report("Failed to open " + this.curFilePath, this.loadError);
         }
     }
 

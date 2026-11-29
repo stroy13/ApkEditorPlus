@@ -169,6 +169,7 @@ public class TextEditBigListAdapter extends BaseAdapter {
         this.syntaxRevision.incrementAndGet();
         this.highlightPending.clear();
         this.syntaxUi.removeCallbacksAndMessages(null);
+        this.handler.removeCallbacksAndMessages(null);
         this.syntaxWorker.shutdownNow();
     }
 
@@ -215,10 +216,14 @@ public class TextEditBigListAdapter extends BaseAdapter {
         if (tag != null) {
             viewHolder.et.removeTextChangedListener((CustomTextWatcher) tag);
         }
-        CustomTextWatcher watcher = new CustomTextWatcher(position);
-        viewHolder.et.addTextChangedListener(watcher);
-        viewHolder.et.setTag(watcher);
-        viewHolder.et.setTextSelectionListener(this.selectionListenerRef);
+        // A recycled row still carries its old position. setText can emit
+        // selection callbacks synchronously, so detach that position first.
+        if (this.handler.target == viewHolder.et) {
+            this.handler.removeMessages(0);
+            this.handler.target = null;
+        }
+        viewHolder.et.setTag(R.id.text, null);
+        viewHolder.et.setOnFocusChangeListener(null);
         String strNum = getNumString(position + 1);
         if (this.bShowLineNumbers) {
             viewHolder.lineTv.setVisibility(0);
@@ -231,12 +236,16 @@ public class TextEditBigListAdapter extends BaseAdapter {
         String source = this.lines.get(position);
         viewHolder.et.setTextColor(this.textColor);
         viewHolder.et.setText(source);
+        CustomTextWatcher watcher = new CustomTextWatcher(position);
+        viewHolder.et.addTextChangedListener(watcher);
+        viewHolder.et.setTag(watcher);
         if (this.fontSize > 0.0f) {
             viewHolder.lineTv.setTextSize(this.complexUnitSp, this.fontSize);
             viewHolder.et.setTextSize(this.complexUnitSp, this.fontSize);
         }
         viewHolder.et.setTag(R.id.text, Integer.valueOf(position));
         viewHolder.et.setParent(this.ctx, this.listRef);
+        viewHolder.et.setTextSelectionListener(this.selectionListenerRef);
         if (this.document != null) {
             this.document.clearSyntaxHighlighting(viewHolder.et.getText(), 0,
                     viewHolder.et.getText().length());
@@ -252,7 +261,7 @@ public class TextEditBigListAdapter extends BaseAdapter {
         });
         LayoutObListView lv = this.listRef.get();
         if (lv != null && lv.getSelPosition() == position) {
-            viewHolder.et.setSelection(lv.getSelStart(), lv.getSelEnd());
+            TextEditBigListHelper.setSafeSelection(viewHolder.et, lv.getSelStart(), lv.getSelEnd());
             viewHolder.et.requestFocus();
             this.handler.setTargetView(viewHolder.et);
             this.handler.removeMessages(0);
@@ -427,14 +436,15 @@ public class TextEditBigListAdapter extends BaseAdapter {
         public void handleMessage(Message msg) {
             switch (msg.what) {
                 case 0:
-                    this.target.requestFocus();
+                    if (this.target != null) {
+                        this.target.requestFocus();
+                    }
                     break;
             }
         }
     }
 
     private class CustomTextWatcher implements TextWatcher {
-        private boolean isSetInitialText = true;
         private int position;
 
         public CustomTextWatcher(int position) {
@@ -451,10 +461,6 @@ public class TextEditBigListAdapter extends BaseAdapter {
 
         @Override
         public void afterTextChanged(Editable s) {
-            if (this.isSetInitialText) {
-                this.isSetInitialText = false;
-                return;
-            }
             if (this.position < TextEditBigListAdapter.this.lines.size()) {
                 String updated = s.toString();
                 TextEditBigListAdapter.this.lines.set(this.position, updated);

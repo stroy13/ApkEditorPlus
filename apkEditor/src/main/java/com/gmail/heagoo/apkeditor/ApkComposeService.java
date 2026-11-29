@@ -101,7 +101,7 @@ public class ApkComposeService extends Service implements ITaskCallback {
             startComposeThread();
         } catch (LinkageError | RuntimeException error) {
             Log.e("ApkComposeService", "Unable to start build", error);
-            taskFailed(getString(R.string.lab_compose_start_failed, new Object[]{error.toString()}));
+            taskFailedWithError(getString(R.string.lab_compose_start_failed, new Object[]{error.toString()}), error);
         }
         return 2;
     }
@@ -182,7 +182,7 @@ public class ApkComposeService extends Service implements ITaskCallback {
             if (this.composeResult.finished) {
                 return;
             }
-            taskFailed(getString(R.string.lab_compose_worker_failed, new Object[]{error.toString()}));
+            taskFailedWithError(getString(R.string.lab_compose_worker_failed, new Object[]{error.toString()}), error);
         }
     }
 
@@ -277,6 +277,12 @@ public class ApkComposeService extends Service implements ITaskCallback {
     }
 
     public void taskFailed(String errMessage) {
+        Throwable failure = Thread.currentThread() == this.composeThread && this.composeThread != null
+                ? this.composeThread.getFailure() : null;
+        taskFailedWithError(errMessage, failure);
+    }
+
+    private void taskFailedWithError(String errMessage, Throwable failure) {
         ITaskCallback ob;
         if (errMessage == null || errMessage.trim().isEmpty()) {
             errMessage = getString(R.string.lab_compose_unknown_error);
@@ -287,6 +293,13 @@ public class ApkComposeService extends Service implements ITaskCallback {
             this.composeResult.failMessage = errMessage;
         }
         updateNotification(true, getString(R.string.build_finished), getString(R.string.failed));
+        if (!"User request to stop".equals(errMessage)) {
+            if (failure != null) {
+                com.gmail.heagoo.common.NonFatalErrorReporter.report(errMessage, failure);
+            } else {
+                com.gmail.heagoo.common.NonFatalErrorReporter.reportLog(errMessage);
+            }
+        }
         if (this.observer != null && (ob = this.observer.get()) != null) {
             ob.taskFailed(errMessage);
         }
@@ -411,7 +424,7 @@ public class ApkComposeService extends Service implements ITaskCallback {
                 ApkComposeService.this.startComposeThread();
             } catch (LinkageError | RuntimeException error) {
                 Log.e("ApkComposeService", "Unable to restart build", error);
-                ApkComposeService.this.taskFailed(ApkComposeService.this.getString(R.string.lab_compose_start_failed, new Object[]{error.toString()}));
+                ApkComposeService.this.taskFailedWithError(ApkComposeService.this.getString(R.string.lab_compose_start_failed, new Object[]{error.toString()}), error);
             }
         }
 

@@ -77,7 +77,7 @@ public class EditTextRememberCursor extends AppCompatEditText {
                 }
             }
 
-            LayoutObListView list = parentRef.get();
+            LayoutObListView list = parentRef == null ? null : parentRef.get();
             if (list != null) {
                 list.setCurrentSelection(position.intValue(), selStart, selEnd);
             }

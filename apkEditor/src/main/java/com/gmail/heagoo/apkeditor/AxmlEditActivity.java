@@ -243,6 +243,7 @@ public class AxmlEditActivity extends CustomizedLangActivity implements IDirChan
         private String errMessage;
         private String outMessage;
         private boolean succeed = false;
+        private Exception failure;
         private String tempPath;
         private String xmlPath;
 
@@ -254,7 +255,16 @@ public class AxmlEditActivity extends CustomizedLangActivity implements IDirChan
         }
 
         @Override
-        public void process() throws Exception {
+        public void process() {
+            try {
+                compile();
+            } catch (Exception e) {
+                this.failure = e;
+                this.errMessage = e.toString();
+            }
+        }
+
+        private void compile() throws Exception {
             String binaryPath = AxmlEditActivity.this.getBinaryPath();
             String aaptPath = ApkComposeThread.getNativeAaptPath(AxmlEditActivity.this);
             String androidPath = binaryPath + "android.jar";
@@ -278,6 +288,7 @@ public class AxmlEditActivity extends CustomizedLangActivity implements IDirChan
                     this.succeed = true;
                 }
             } catch (java.io.IOException e) {
+                this.failure = e;
                 this.errMessage = e.toString();
             } finally {
                 try { java.nio.file.Files.deleteIfExists(generated.toPath()); }
@@ -298,7 +309,12 @@ public class AxmlEditActivity extends CustomizedLangActivity implements IDirChan
             if (this.errMessage != null && !this.errMessage.equals("")) {
                 message = this.errMessage;
             }
-            new AlertDialog.Builder(AxmlEditActivity.this).setTitle(R.string.error).setMessage(message).setPositiveButton(android.R.string.ok, (DialogInterface.OnClickListener) null).show();
+            if (this.failure != null) {
+                com.gmail.heagoo.common.NonFatalErrorReporter.report("AAPT failed", this.failure);
+            } else {
+                com.gmail.heagoo.common.NonFatalErrorReporter.reportLog(
+                        message == null || message.isEmpty() ? "AAPT failed" : message);
+            }
         }
     }
 }

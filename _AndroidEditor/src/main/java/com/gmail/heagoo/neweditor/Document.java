@@ -10,7 +10,6 @@ import com.gmail.heagoo.neweditor.TokenMarker;
 import java.io.BufferedInputStream;
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
@@ -125,21 +124,16 @@ public class Document implements Serializable {
     }
 
     public void load(Context context, String path, int stringId) throws IOException {
-        int numRead;
-        File f = new File(path);
-        FileInputStream fis = new FileInputStream(f);
-        long size = f.length();
-        if (size > 4194304) {
-            throw new IOException(context.getString(stringId));
+        load(context, path, stringId, TextFileLoader.NORMAL_LIMIT_BYTES);
+    }
+
+    public void load(Context context, String path, int stringId, int limitBytes) throws IOException {
+        try {
+            this.text = TextFileLoader.read(new File(path), limitBytes);
+        } catch (TextFileLoader.FileTooLargeException e) {
+            throw new IOException(context.getString(stringId), e);
         }
-        byte[] bts = new byte[(int) size];
-        int offset = 0;
-        while (offset < bts.length && (numRead = fis.read(bts, offset, bts.length - offset)) >= 0) {
-            offset += numRead;
-        }
-        this.text = new String(bts, Encoding.DEFAULT_CHARSET_NAME);
         this.changed = false;
-        fis.close();
     }
 
     private boolean isLetter(int i) {

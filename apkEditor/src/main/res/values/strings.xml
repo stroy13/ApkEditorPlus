@@ -702,4 +702,6 @@ Note: this is the original historical text; this edition does support signing."<
     <string name="lab_manifest_external_change">The file changed outside this editor. Your text is still in the editor; copy it before reopening the file.</string>
     <string name="lab_manifest_draft_failed">Could not preserve the unsaved manifest draft.</string>
     <string name="project_external_decoded_preserved">The decoded directory outside the project was kept for safety.</string>
+    <string name="error_big_editor_file_too_big">File exceeds the large editor limit of 32 MiB.</string>
+    <string name="error_big_editor_not_enough_memory">Not enough memory to open this file.</string>
 </resources>
