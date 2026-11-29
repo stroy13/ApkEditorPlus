@@ -398,7 +398,7 @@
     <string name="when_use_bfe">何时使用大文件编辑器</string>
     <string name="use_bfe_summary">当文件大于 %dK 字节时, 使用大文件编辑器.</string>
     <string name="use_bfe_message">大文件编辑器可以更快的加载大文件, 但是仅支持一行一行的编辑.\n在此您可以定义一个极限值规定何时使用大文件编辑器:</string>
-    <string name="use_bfe_tip">文件较大，将使用大文件编辑器. (注: 您可以在编辑器设置中更改何时使用大文本编辑器)</string>
+    <string name="use_bfe_tip">大文件编辑器</string>
 
     <!-- 1.8.17 -->
     <string name="colorpad">调色板</string>

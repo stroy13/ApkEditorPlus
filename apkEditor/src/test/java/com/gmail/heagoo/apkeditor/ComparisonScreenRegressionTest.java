@@ -64,7 +64,7 @@ public class ComparisonScreenRegressionTest {
         assertTrue(loader.contains("textEditor.setText(this.loadedLines)"));
         String adapter = read("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/TextEditBigListAdapter.java");
         assertTrue(adapter.contains("this.lines = text == null ? new ArrayList<>() : text;"));
-        assertTrue(adapter.contains("newSingleThreadExecutor"));
+        assertTrue(adapter.contains("new SyntaxTaskQueue(BigEditorSyntaxPolicy.MAX_PENDING"));
         assertTrue(adapter.contains("doc.syntaxSnapshot(source"));
         assertTrue(adapter.contains("document.applySyntaxSnapshot"));
         assertTrue(!adapter.contains("document.syntaxHighlight(viewHolder.et)"));

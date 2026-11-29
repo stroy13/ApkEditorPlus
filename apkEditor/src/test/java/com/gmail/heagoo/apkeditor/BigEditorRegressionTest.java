@@ -52,6 +52,40 @@ public class BigEditorRegressionTest {
     }
 
     @Test
+    public void largeFileHighlightingHasMemoryFallbackAndReleasesDuplicateText() throws Exception {
+        String adapter = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/TextEditBigListAdapter.java");
+        assertTrue(adapter.contains("BigEditorSyntaxPolicy.shouldHighlight(source)"));
+        assertTrue(adapter.contains("BigEditorSyntaxPolicy.MAX_TOKENS_PER_LINE"));
+        assertTrue(adapter.contains("catch (OutOfMemoryError exhausted)"));
+        assertTrue(adapter.contains("this.syntaxWorker.getQueue().clear()"));
+        assertTrue(adapter.contains("this.highlightedLines.clear()"));
+        assertTrue(adapter.contains("this.syntaxDisabled = true"));
+        assertTrue(adapter.contains("requestSyntaxHighlight(position, source, viewHolder.et)"));
+        assertTrue(adapter.contains("doc.applySyntaxSnapshot(boundRow.getText(), cached)"));
+        String document = source("_AndroidEditor/src/main/java/com/gmail/heagoo/neweditor/Document.java");
+        assertTrue(document.contains("maxTokensPerLine != Integer.MAX_VALUE"));
+        assertTrue(document.contains("this.mTokenMarker == null"));
+        assertTrue(document.contains("XmlSyntaxFallback.parse(text, colors, cancelled)"));
+        String activity = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/TextEditBigActivity.java");
+        assertTrue(activity.contains("document.discardLoadedText()"));
+        assertTrue(activity.contains("return this.textEditor.getText().toString()"));
+    }
+
+    @Test
+    public void bigEditorToastIsShortInEachAvailableLocale() throws Exception {
+        for (String locale : new String[]{"values", "values-ru", "values-zh", "values-vi", "values-hu", "values-es", "values-de"}) {
+            String xml = source("apkEditor/src/main/res/" + locale + "/strings.xml");
+            String prefix = "<string name=\"use_bfe_tip\">";
+            int start = xml.indexOf(prefix);
+            assertTrue(locale, start >= 0);
+            int end = xml.indexOf("</string>", start);
+            assertTrue(locale, end > start);
+            String value = xml.substring(start + prefix.length(), end);
+            assertTrue(locale + ": " + value, value.length() <= 30);
+        }
+    }
+
+    @Test
     public void editorKeepsSearchLineAndSavesCurrentBufferOnRecreation() throws Exception {
         String search = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/SearchTextDialog.java");
         assertTrue(search.contains("ActivityUtil.attachParam(intent, \"startLine\", \"\" + item.lineIndex)"));

@@ -404,7 +404,7 @@
     <string name="use_bfe_message">"El \"Editor de Archivos Grandes\" está diseñado para que los archivos de gran tamaño puedan cargarse con mayor rapidez. Sin embargo, de momento sólo permite la edición de líneas \"una por una\".
 Desde este panel se puede definir el tamaño de archivo a partir del cuál se usará el Editor de Archivos Grandes (en Kbytes):"</string>
     <string name="use_bfe_summary">Se utilizará el Editor de Archivos Grandes cuando el tamaño del archivo sea mayor a %dK bytes.</string>
-    <string name="use_bfe_tip">Debido a que el archivo es de gran tamaño se está utilizando el Editor de Archivos Grandes. Puede Ud. cambiar cuándo usarlo en los Ajustes del Editor.</string>
+    <string name="use_bfe_tip">Editor de archivos grandes</string>
     <string name="when_use_bfe">Cuando Usar el Editor de Archivos Grandes</string>
     <string name="xml_file_edit">Editar Archivos XML (BETA)</string>
     <string name="abc_font_family_body_1_material">sans-serif</string>

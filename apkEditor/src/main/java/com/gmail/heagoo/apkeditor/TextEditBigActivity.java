@@ -110,6 +110,11 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
         super.onDestroy();
     }
 
+    @Override
+    protected String getMethodSource() {
+        return this.textEditor.getText().toString();
+    }
+
     private void debug(String format, Object... args) {
     }
 
@@ -877,6 +882,7 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
                 // Split off the UI thread. Large-file mode must not spend the
                 // first frame running a regex over the complete document.
                 this.loadedLines = TextEditBigListHelper.splitLines(document.getText());
+                document.discardLoadedText();
                 this.loadedDocument = document;
                 this.loadSucceed = true;
             } catch (IOException e) {

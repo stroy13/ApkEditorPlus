@@ -149,6 +149,11 @@ public class Document implements Serializable {
         return this.text;
     }
 
+    /** Big-file mode owns the editable line buffer after splitting the input. */
+    public void discardLoadedText() {
+        this.text = "";
+    }
+
     public String toString() {
         if (this.changed) {
             return getName() + " *";
@@ -241,6 +246,10 @@ public class Document implements Serializable {
     }
 
     public SyntaxSnapshot syntaxSnapshot(String text, BooleanSupplier cancelled) {
+        return syntaxSnapshot(text, cancelled, Integer.MAX_VALUE);
+    }
+
+    public SyntaxSnapshot syntaxSnapshot(String text, BooleanSupplier cancelled, int maxTokensPerLine) {
         SyntaxSnapshot.Color colors = new SyntaxSnapshot.Color() {
             @Override
             public final int color(Token token) {
@@ -254,7 +263,15 @@ public class Document implements Serializable {
         if ("smali.xml".equals(this.syntaxName)) {
             return SmaliSyntaxFallback.parse(text, colors, cancelled);
         }
-        return SyntaxSnapshot.parse(text, this.mTokenMarker, colors, cancelled);
+        // Large-file mode parses individual visible rows. Use the bounded XML
+        // tokenizer there even when the device's SAX mode loads successfully;
+        // it also provides a fallback if the XML/HTML mode could not load.
+        if (("xml.xml".equals(this.syntaxName)
+                && (this.mTokenMarker == null || maxTokensPerLine != Integer.MAX_VALUE))
+                || ("html.xml".equals(this.syntaxName) && this.mTokenMarker == null)) {
+            return XmlSyntaxFallback.parse(text, colors, cancelled);
+        }
+        return SyntaxSnapshot.parse(text, this.mTokenMarker, colors, cancelled, maxTokensPerLine);
     }
 
     public void syntaxHighlight(EditText textEditor, int start, int end, int lstart, int lend, boolean change, Context context) {

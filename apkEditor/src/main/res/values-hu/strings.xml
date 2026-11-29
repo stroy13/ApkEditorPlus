@@ -376,7 +376,7 @@
     <string name="use_bfe_message">"A nagy fájlszerkesztő a nagy fájlokat sokkal gyorsabban tölti be. Azonban csak soronként támogatja a szerkesztést.
 Itt adhatja meg a küszöbértéket a nagy fájlszerkesztő használatához (kilobájtban):"</string>
     <string name="use_bfe_summary">Abban az esetben használja a nagy fájlszerkesztőt, ha a fájl mérete nagyobb, mint %dK bájt.</string>
-    <string name="use_bfe_tip">Mivel a fájl túl nagy, a nagy fájlszerkesztőt fogjuk használni. A szerkesztő beállításaiban módosíthatja, hogy mikor kell a nagy fájlszerkesztőt használni.</string>
+    <string name="use_bfe_tip">Nagy fájlok szerkesztője</string>
     <string name="when_use_bfe">Nagy fájlszerkesztő használata</string>
     <string name="xml_file_edit">XML fájl szerkesztése (BÉTA)</string>
     <string name="abc_font_family_body_1_material">sans-serif</string>

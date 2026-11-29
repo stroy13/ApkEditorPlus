@@ -60,7 +60,33 @@ public final class SyntaxSnapshot {
         return low;
     }
 
+    private static final class LimitedTokenHandler extends DefaultTokenHandler {
+        private final int limit;
+        private final BooleanSupplier cancelled;
+        private int count;
+
+        LimitedTokenHandler(int limit, BooleanSupplier cancelled) {
+            this.limit = limit;
+            this.cancelled = cancelled;
+        }
+
+        @Override public void handleToken(Segment segment, byte id, int offset, int length,
+                                          TokenMarker.LineContext context) {
+            if (++count > limit || cancelled.getAsBoolean()) {
+                throw new IllegalStateException("Syntax token limit reached or parsing cancelled");
+            }
+            super.handleToken(segment, id, offset, length, context);
+        }
+    }
+
     public static SyntaxSnapshot parse(String text, TokenMarker marker, Color color, BooleanSupplier cancelled) {
+        return parse(text, marker, color, cancelled, Integer.MAX_VALUE);
+    }
+
+    /** A per-line token limit prevents the tokenizer from building an unbounded linked list. */
+    public static SyntaxSnapshot parse(String text, TokenMarker marker, Color color,
+                                       BooleanSupplier cancelled, int maxTokensPerLine) {
+        if (maxTokensPerLine <= 0) throw new IllegalArgumentException("maxTokensPerLine");
         Segment seg;
         String str = text;
         ArrayList<Line> lines = new ArrayList<>();
@@ -82,7 +108,7 @@ public final class SyntaxSnapshot {
                     seg2.array = str.substring(start, end).toCharArray();
                     seg2.offset = 0;
                     seg2.count = seg2.array.length;
-                    DefaultTokenHandler h = new DefaultTokenHandler();
+                    DefaultTokenHandler h = new LimitedTokenHandler(maxTokensPerLine, cancelled);
                     context = marker.markTokens(context, h, seg2);
                     Token t = TokenMerger.merge(h.getTokens());
                     while (t != null) {
