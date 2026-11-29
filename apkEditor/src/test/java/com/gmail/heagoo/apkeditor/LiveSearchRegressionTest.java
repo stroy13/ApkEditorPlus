@@ -139,6 +139,10 @@ public class LiveSearchRegressionTest {
         assertTrue(base.contains("findViewById(R.id.menu_caseinsensitive).setOnClickListener(v -> reverseSearchCaseSensitive())"));
         assertTrue(base.contains("this.searchTextContent = !this.searchTextContent"));
         assertTrue(base.contains("this.searchResSensitive = !this.searchResSensitive"));
+        assertTrue(base.contains("this.searchResSensitive ? R.drawable.ic_case_sensitive : R.drawable.ic_case_insensitive"));
+        assertTrue(base.contains("this.searchResSensitive ? R.drawable.ic_case_sensitive_white : R.drawable.ic_case_insensitive_white"));
+        assertTrue(base.contains("this.searchTextContent ? R.drawable.searchtxt_checked : R.drawable.searchtxt_unchecked"));
+        assertTrue(base.contains("this.searchTextContent ? R.drawable.searchtxt_checked_white : R.drawable.searchtxt_unchecked_white"));
         assertTrue(base.contains("boolean bSearchFilename = !this.searchTextContent"));
         assertTrue(base.contains("this.searchResSensitive, saveHistory"));
         for (String dialog : new String[]{"SearchTextDialog.java", "SearchFilenameDialog.java"}) {
