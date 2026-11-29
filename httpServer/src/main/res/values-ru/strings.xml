@@ -7,4 +7,7 @@
     <string name="web_server_failed">Не удалось запустить веб-редактор.</string>
     <string name="web_server_open_local">Открыть на устройстве</string>
     <string name="web_server_stop">Остановить сервер</string>
+    <string name="web_server_diagnostics">Диагностика сервера</string>
+    <string name="web_server_diagnostics_running">Проверяем сервер…</string>
+    <string name="web_server_copy_report">Скопировать отчёт</string>
 </resources>

@@ -416,6 +416,46 @@ public class HttpServerSecurityTest {
         assertTrue(unsupported.contains("нельзя открыть как текст"));
     }
 
+    @Test public void diagnosticsChecksRealServerWithoutLeakingCredentialsOrFiles() throws Exception {
+        String filename = "private-project-file.txt";
+        Files.write(new File(project, filename).toPath(), "secret-file-content".getBytes(StandardCharsets.UTF_8));
+        String report = WebServerDiagnostics.collect(server.getServiceURL());
+        assertTrue(report, report.contains("Sign-in: HTTP 303"));
+        assertTrue(report, report.contains("Root: HTTP 200"));
+        assertTrue(report, report.contains("Folder: HTTP 200"));
+        assertTrue(report, report.contains("NanoHttpd Main Listener"));
+        assertFalse(report.contains(token));
+        assertFalse(report.contains(origin));
+        assertFalse(report.contains(filename));
+        assertFalse(report.contains("secret-file-content"));
+        assertFalse(report.contains(project.getAbsolutePath()));
+    }
+
+    @Test public void diagnosticsReportsSlowFolderAndNeverIncludesPrivateLink() throws Exception {
+        java.util.concurrent.CountDownLatch unblock = new java.util.concurrent.CountDownLatch(1);
+        HttpServer blockedServer = new HttpServer(web.getPath(), project.getPath(), 0) {
+            @Override String renderFileNavigation(String node) throws java.io.IOException {
+                try { unblock.await(); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new java.io.IOException(e); }
+                return null;
+            }
+        };
+        blockedServer.start();
+        try {
+            String url = blockedServer.getServiceURL();
+            String report = WebServerDiagnostics.collect(url);
+            assertTrue(report, report.contains("Sign-in: HTTP 303"));
+            assertTrue(report, report.contains("Root: connect/headers / SocketTimeoutException"));
+            assertTrue(report, report.contains("Folder: connect/headers / SocketTimeoutException"));
+            assertTrue(report, report.contains("renderFileNavigation"));
+            assertFalse(report.contains(url));
+            assertFalse(report.contains(url.substring(url.indexOf("token=") + 6)));
+        } finally {
+            unblock.countDown();
+            blockedServer.stop();
+        }
+    }
+
     @Test public void dialogOpensBrowserOnlyAfterButtonPress() throws Exception {
         File sourceFile = new File("httpServer/src/main/java/com/gmail/heagoo/httpserver/HttpServiceManager.java");
         if (!sourceFile.isFile()) sourceFile = new File("src/main/java/com/gmail/heagoo/httpserver/HttpServiceManager.java");

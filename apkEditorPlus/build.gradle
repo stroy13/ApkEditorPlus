@@ -8,8 +8,8 @@ android {
     ndkVersion "30.0.16248370"
 
     defaultConfig {
-        versionCode 302
-        versionName "1.10.0.302"
+        versionCode 303
+        versionName "1.10.0.303"
         applicationId "ru.apkeditor.plus"
         minSdk 26
         targetSdk 37

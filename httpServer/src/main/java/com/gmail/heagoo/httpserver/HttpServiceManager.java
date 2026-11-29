@@ -154,9 +154,34 @@ public class HttpServiceManager {
         String message = strURL == null ? activity.getString(R.string.web_server_failed)
                 : String.format(activity.getString(strURL.startsWith("http://127.0.0.1:")
                         ? R.string.web_server_local_only : R.string.web_server_started), strURL);
+        android.widget.Button diagnostics = new android.widget.Button(activity);
+        diagnostics.setText(R.string.web_server_diagnostics);
+        diagnostics.setEnabled(strURL != null);
+        diagnostics.setOnClickListener(view -> {
+            diagnostics.setEnabled(false);
+            diagnostics.setText(R.string.web_server_diagnostics_running);
+            new Thread(() -> {
+                String report = WebServerDiagnostics.collect(strURL);
+                activity.runOnUiThread(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    diagnostics.setEnabled(true);
+                    diagnostics.setText(R.string.web_server_diagnostics);
+                    new AlertDialog.Builder(activity)
+                            .setTitle(R.string.web_server_diagnostics)
+                            .setMessage(report)
+                            .setPositiveButton(android.R.string.ok, null)
+                            .setNeutralButton(R.string.web_server_copy_report, (dialog, which) -> {
+                                android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                                        activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                                if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Web diagnostics", report));
+                            }).show();
+                });
+            }, "Web diagnostics").start();
+        });
         new AlertDialog.Builder(activity)
                 .setTitle(R.string.web_server)
                 .setMessage(message)
+                .setView(diagnostics)
                 .setPositiveButton(R.string.web_server_open_local, (dialog, which) -> openInBrowser(activity, strURL))
                 .setNeutralButton(R.string.web_server_copy, (dialog, which) -> {
                     if (strURL != null) {

@@ -7,4 +7,7 @@
     <string name="web_server_failed">The web editor could not start.</string>
     <string name="web_server_open_local">Open on this device</string>
     <string name="web_server_stop">Stop server</string>
+    <string name="web_server_diagnostics">Diagnose server</string>
+    <string name="web_server_diagnostics_running">Checking server…</string>
+    <string name="web_server_copy_report">Copy report</string>
 </resources>
