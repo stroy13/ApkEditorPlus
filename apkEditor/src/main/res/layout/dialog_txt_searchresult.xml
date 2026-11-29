@@ -17,6 +17,16 @@
         android:textAppearance="?android:attr/textAppearanceMedium"
         android:textColor="?labAccent" />
 
+    <com.gmail.heagoo.apkeditor.ac.EditTextWithTip
+        android:id="@+id/et_search"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/title"
+        android:layout_margin="4dip"
+        android:hint="@string/pls_input_keyword"
+        android:imeOptions="actionSearch|flagNoExtractUi"
+        android:singleLine="true" />
+
     <LinearLayout
         android:id="@+id/bottom_layout"
         android:layout_width="match_parent"
@@ -57,7 +67,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_above="@id/bottom_layout"
-        android:layout_below="@id/title"
+        android:layout_below="@id/et_search"
         android:layout_weight="1">
 
         <ExpandableListView

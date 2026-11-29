@@ -7,6 +7,8 @@ import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Message;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.Window;
@@ -188,6 +190,24 @@ public class PrefDetailActivity extends CustomizedLangActivity implements ITable
         this.searchBtn = (Button) this.findViewById(R.id.button_search);
         searchBtn.setVisibility(View.GONE);
         searchBtn.setOnClickListener(this);
+        EditText keywordEdit = (EditText) this.findViewById(R.id.tv_keyword);
+        keywordEdit.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (PrefDetailActivity.this.keyValues != null
+                        && PrefDetailActivity.this.paddingTable != null) {
+                    PrefDetailActivity.this.filterTable(s.toString().trim(), false);
+                }
+            }
+        });
 
         // raw file button
         this.findViewById(R.id.btn_raw_file).setOnClickListener(this);
@@ -353,63 +373,50 @@ public class PrefDetailActivity extends CustomizedLangActivity implements ITable
 
     private void doSearch() {
         EditText et = (EditText) this.findViewById(R.id.tv_keyword);
-        String keyword = et.getText().toString();
-        keyword = keyword.trim();
-        if (keyword.equals("")) {
-            // Not correct
-            // paddingTable.drawTable();
-            // return;
-            Toast.makeText(this, R.string.warning_keyword_empty,
-                    Toast.LENGTH_SHORT).show();
+        filterTable(et.getText().toString().trim(), true);
+    }
+
+    private void filterTable(String keyword, boolean showEmptyWarning) {
+        if (keyword.isEmpty()) {
+            if (this.paddingTable != null && this.data != null) {
+                this.paddingTable.setTableData(this.data);
+                this.paddingTable.prepareTable();
+                this.paddingTable.drawTable();
+                this.searchedKeyValues = null;
+            }
+            if (showEmptyWarning) {
+                Toast.makeText(this, R.string.warning_keyword_empty,
+                        Toast.LENGTH_SHORT).show();
+            }
             return;
         }
 
-        // result is ued for dialog value show
-        // tableResult is used for table view
         LinkedHashMap<String, Object> result = new LinkedHashMap<String, Object>();
         List<ArrayList<String>> tableResult = new ArrayList<ArrayList<String>>();
-
+        String target = keyword;
         for (Entry<String, Object> entry : this.keyValues.entrySet()) {
             boolean matched = false;
-
-            // Check the key
             String key = entry.getKey();
             Object obj = entry.getValue();
-
-            String val = key.toLowerCase();
-            if (val.contains(keyword)) {
+            if (key.toLowerCase().contains(target)) {
                 matched = true;
             }
-
-            // Check the value
-            if (!matched) {
-                if (obj != null) {
-                    val = obj.toString().toLowerCase();
-                    if (val.contains(keyword)) {
-                        matched = true;
-                    }
-                }
+            if (!matched && obj != null
+                    && obj.toString().toLowerCase().contains(target)) {
+                matched = true;
             }
-
             if (matched) {
                 result.put(key, obj);
-
                 ArrayList<String> rowData = new ArrayList<String>();
                 rowData.add(key);
-                if (obj != null) {
-                    rowData.add(obj.toString());
-                } else {
-                    rowData.add("");
-                }
+                rowData.add(obj == null ? "" : obj.toString());
                 tableResult.add(rowData);
             }
         }
 
-        // Show the result
-        if (!result.isEmpty()) {
-            this.searchedKeyValues = result;
-            paddingTable.showSearchResult(tableResult);
-        } else {
+        this.searchedKeyValues = result;
+        this.paddingTable.showSearchResult(tableResult);
+        if (result.isEmpty() && showEmptyWarning) {
             Toast.makeText(this, "No record found.", Toast.LENGTH_SHORT).show();
         }
     }

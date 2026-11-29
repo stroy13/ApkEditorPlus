@@ -64,6 +64,7 @@ public class FileListActivity extends CustomizedLangActivity implements IListEve
     private boolean showingExtSdCard = false;
     private ApkParseThread parseThread = null;
     private PopupWindow popupWindow = null;
+    private boolean recursiveSearchStarted;
     private LruCache<String, ApkInfoParser.AppInfo> apkIconCache = new LruCache<>(64);
     private int WRITE_EXTERNAL_STORAGE_REQUEST_CODE = 1;
     private Handler handler = new Handler() {
@@ -114,6 +115,9 @@ public class FileListActivity extends CustomizedLangActivity implements IListEve
 
     public void onResume() {
         super.onResume();
+        if (this.recursiveSearchStarted) {
+            this.recursiveSearchStarted = false;
+        }
         if (!StorageAccess.has(this)) return;
         if (this.foderWrapper == null) init();
         else if (this.foderWrapper.getAdapter().getReadFailurePath() != null)
@@ -171,6 +175,10 @@ public class FileListActivity extends CustomizedLangActivity implements IListEve
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 if (foderWrapper != null) foderWrapper.getAdapter().setFilter(s.toString());
+                if (s.toString().trim().length() > 0 && !FileListActivity.this.recursiveSearchStarted) {
+                    FileListActivity.this.recursiveSearchStarted = true;
+                    FileListActivity.this.startRecursiveSearch();
+                }
             }
             public void afterTextChanged(android.text.Editable s) { }
         });
@@ -445,17 +453,24 @@ public class FileListActivity extends CustomizedLangActivity implements IListEve
         }
     }
 
+    private void startRecursiveSearch() {
+        if (this.foderWrapper == null) {
+            return;
+        }
+        EditText et = (EditText) findViewById(R.id.keyword_edit);
+        String keyword = et.getText().toString().trim();
+        String currentFolder = this.foderWrapper.getAdapter().getData((List) null);
+        Intent intent = new Intent((Context) this, (Class<?>) ApkSearchActivity.class);
+        ActivityUtil.attachParam(intent, "Keyword", keyword);
+        ActivityUtil.attachParam(intent, "Path", currentFolder);
+        startActivity(intent);
+    }
+
     @Override
     public void onClick(View v) {
-        int id = v.getId();
-        if (id == R.id.search_button && this.foderWrapper != null) {
-            EditText et = (EditText) findViewById(R.id.keyword_edit);
-            String keyword = et.getText().toString();
-            String currentFolder = this.foderWrapper.getAdapter().getData((List) null);
-            Intent intent = new Intent((Context) this, (Class<?>) ApkSearchActivity.class);
-            ActivityUtil.attachParam(intent, "Keyword", keyword);
-            ActivityUtil.attachParam(intent, "Path", currentFolder);
-            startActivity(intent);
+        if (v.getId() == R.id.search_button) {
+            this.recursiveSearchStarted = true;
+            startRecursiveSearch();
         }
     }
 

@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.AsyncTask;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.ContextMenu;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
@@ -37,7 +39,12 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
     private WeakReference<ApkInfoActivity> activityRef;
     private AutoCompleteAdapter adapter;
     private boolean caseSensitive;
+    private EditTextWithTip etSearch;
     private EditTextWithTip etReplaceAll;
+    private AsyncFolderSearchTask folderSearchTask;
+    private AsyncFileSearchTask fileSearchTask;
+    private int searchGeneration;
+    private boolean initializingSearchInput;
     private List<String> filenameList;
     private String keyword;
     private MatchedTextListAdapter listAdapter;
@@ -69,16 +76,87 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
         int resId = R.layout.dialog_txt_searchresult;
         View view = LayoutInflater.from(activity).inflate(resId, (ViewGroup) null);
         this.titleTv = (TextView) view.findViewById(R.id.title);
+        this.etSearch = view.findViewById(R.id.et_search);
         this.etReplaceAll = view.findViewById(R.id.et_replaceall);
         this.listView = (ExpandableListView) view.findViewById(R.id.lv_matchedfiles);
         this.searchingLayout = (LinearLayout) view.findViewById(R.id.searching_layout);
+        this.initializingSearchInput = true;
+        this.etSearch.setText(this.keyword);
+        this.etSearch.setSelection(this.etSearch.length());
+        this.etSearch.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!SearchTextDialog.this.initializingSearchInput) {
+                    SearchTextDialog.this.startFolderSearch(s.toString().trim());
+                }
+            }
+        });
+        this.initializingSearchInput = false;
         this.listView.setVisibility(4);
-        new AsyncFolderSearchTask(this.searchFolder, this.filenameList, this.keyword, this.caseSensitive).execute(new Object[0]);
         view.findViewById(R.id.btn_replaceall).setOnClickListener(this);
         this.adapter = new AutoCompleteAdapter(activity, "search_replace_with");
-        EditTextWithTip etReplaceAll = view.findViewById(R.id.et_replaceall);
-        etReplaceAll.setAdapter(this.adapter);
+        this.etReplaceAll.setAdapter(this.adapter);
         setContentView(view);
+        startFolderSearch(this.keyword);
+    }
+
+    public boolean matchesSearch(String folder, List<String> files, boolean sensitive) {
+        return this.caseSensitive == sensitive
+                && this.searchFolder.equals(folder)
+                && this.filenameList.equals(files);
+    }
+
+    public void updateKeyword(String newKeyword) {
+        if (newKeyword == null) {
+            newKeyword = "";
+        }
+        if (this.etSearch != null && !newKeyword.equals(this.etSearch.getText().toString())) {
+            this.etSearch.setText(newKeyword);
+            this.etSearch.setSelection(this.etSearch.length());
+        } else {
+            startFolderSearch(newKeyword);
+        }
+    }
+
+    @Override
+    public void dismiss() {
+        this.searchGeneration++;
+        if (this.folderSearchTask != null) {
+            this.folderSearchTask.cancel(true);
+        }
+        if (this.fileSearchTask != null) {
+            this.fileSearchTask.cancel(true);
+        }
+        super.dismiss();
+    }
+
+    private void startFolderSearch(String newKeyword) {
+        this.keyword = newKeyword;
+        int generation = ++this.searchGeneration;
+        if (this.folderSearchTask != null) {
+            this.folderSearchTask.cancel(true);
+        }
+        if (this.fileSearchTask != null) {
+            this.fileSearchTask.cancel(true);
+        }
+        this.matchedFiles.clear();
+        this.listView.setVisibility(4);
+        this.searchingLayout.setVisibility(0);
+        if (newKeyword.isEmpty()) {
+            showMatchedFiles();
+            return;
+        }
+        this.folderSearchTask = new AsyncFolderSearchTask(
+                this.searchFolder, this.filenameList, newKeyword, this.caseSensitive, generation);
+        this.folderSearchTask.executeOnExecutor(AsyncTask.SERIAL_EXECUTOR, new Object[0]);
     }
 
     @Override // android.widget.ExpandableListView.OnGroupClickListener
@@ -89,7 +167,12 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
         }
         String filePath = (String) this.listAdapter.getGroup(groupPosition);
         String keyword = this.listAdapter.getKeyword();
-        new AsyncFileSearchTask(filePath, keyword, groupPosition).execute(new Object[0]);
+        if (this.fileSearchTask != null) {
+            this.fileSearchTask.cancel(true);
+        }
+        this.fileSearchTask = new AsyncFileSearchTask(
+                filePath, keyword, groupPosition, this.searchGeneration);
+        this.fileSearchTask.executeOnExecutor(AsyncTask.SERIAL_EXECUTOR, new Object[0]);
         return true;
     }
 
@@ -286,13 +369,17 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
         private List<String> filenameList;
         private String keyword;
         private String lcKeyword;
+        private int generation;
+        private ArrayList<String> matches = new ArrayList<>();
 
-        public AsyncFolderSearchTask(String folderPath, List<String> filenameList, String keyword, boolean caseSensitive) {
+        public AsyncFolderSearchTask(String folderPath, List<String> filenameList, String keyword,
+                boolean caseSensitive, int generation) {
             this.baseFolder = folderPath;
             this.filenameList = filenameList;
             this.keyword = keyword;
             this.lcKeyword = keyword.toLowerCase();
             this.caseSensitive = caseSensitive;
+            this.generation = generation;
         }
 
         private boolean fileContainsKeyword(File file) {
@@ -302,7 +389,7 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
                 br = new BufferedReader(new InputStreamReader(new FileInputStream(file)));
                 String line = br.readLine();
                 if (this.caseSensitive) {
-                    while (line != null) {
+                    while (line != null && !isCancelled()) {
                         if (line.contains(this.keyword)) {
                             ret = true;
                             break;
@@ -310,7 +397,7 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
                         line = br.readLine();
                     }
                 } else {
-                    while (line != null) {
+                    while (line != null && !isCancelled()) {
                         if (line.toLowerCase().contains(this.lcKeyword)) {
                             ret = true;
                             break;
@@ -336,13 +423,19 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
         }
 
         private void searchFolder(File folderFile) {
+            if (isCancelled()) {
+                return;
+            }
             File[] files = folderFile.listFiles();
             if (files != null) {
                 for (File f : files) {
+                    if (isCancelled()) {
+                        return;
+                    }
                     if (f.isDirectory()) {
                         searchFolder(f);
                     } else if (isTxtFile(f) && fileContainsKeyword(f)) {
-                        SearchTextDialog.this.matchedFiles.add(f.getPath());
+                        this.matches.add(f.getPath());
                     }
                 }
             }
@@ -357,20 +450,28 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
         public List<String> doInBackground(Object... params) {
             File root = new File(this.baseFolder);
             for (String filename : this.filenameList) {
+                if (isCancelled()) {
+                    return this.matches;
+                }
                 File f = new File(root, filename);
                 if (f.exists()) {
                     if (f.isDirectory()) {
                         searchFolder(f);
                     } else if (isTxtFile(f) && fileContainsKeyword(f)) {
-                        SearchTextDialog.this.matchedFiles.add(f.getPath());
+                        this.matches.add(f.getPath());
                     }
                 }
             }
-            return SearchTextDialog.this.matchedFiles;
+            return this.matches;
         }
 
         @Override // android.os.AsyncTask
         public void onPostExecute(List<String> result) {
+            if (isCancelled() || this.generation != SearchTextDialog.this.searchGeneration) {
+                return;
+            }
+            SearchTextDialog.this.matchedFiles.clear();
+            SearchTextDialog.this.matchedFiles.addAll(result);
             SearchTextDialog.this.showMatchedFiles();
         }
     }
@@ -379,11 +480,13 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
         private String filePath;
         private int groupPosition;
         private String keyword;
+        private int generation;
 
-        public AsyncFileSearchTask(String filePath, String keyword, int groupPosition) {
+        public AsyncFileSearchTask(String filePath, String keyword, int groupPosition, int generation) {
             this.filePath = filePath;
             this.keyword = keyword;
             this.groupPosition = groupPosition;
+            this.generation = generation;
         }
 
         @Override // android.os.AsyncTask
@@ -399,6 +502,9 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
                 br = new BufferedReader(new InputStreamReader(new FileInputStream(this.filePath)));
                 int lineIndex = 1;
                 for (String line = br.readLine(); line != null; line = br.readLine()) {
+                    if (isCancelled()) {
+                        return result;
+                    }
                     if (SearchTextDialog.this.caseSensitive) {
                         position = line.indexOf(this.keyword);
                     } else {
@@ -429,6 +535,10 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
 
         @Override // android.os.AsyncTask
         public void onPostExecute(TxtSearchResult result) {
+            if (isCancelled() || this.generation != SearchTextDialog.this.searchGeneration
+                    || SearchTextDialog.this.listAdapter == null) {
+                return;
+            }
             if (result.matchList != null) {
                 SearchTextDialog.this.listAdapter.addSearchResult(result.filePath, result.matchList);
             }

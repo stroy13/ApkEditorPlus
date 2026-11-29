@@ -198,6 +198,8 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
     private Drawable resIcon;
     private Drawable resIconGrey;
     private AutoCompleteAdapter resKeywordAdapter;
+    private SearchTextDialog activeTextSearchDialog;
+    private SearchFilenameDialog activeFilenameSearchDialog;
     ResListAdapter resListAdapter;
     private View resMenuLayout;
     private LinearLayout resNaviHeader;
@@ -1313,6 +1315,100 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
     private void setupMfSearch() {
         Button btn = (Button) findViewById(R.id.btn_search_mf);
         btn.setOnClickListener(this);
+        EditText stringKeyword = (EditText) findViewById(R.id.keyword_edit);
+        stringKeyword.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (ApkInfoActivity.this.allStringValues == null
+                        || ApkInfoActivity.this.stringListAdapter == null) {
+                    return;
+                }
+                String keyword = s.toString().trim();
+                if (keyword.isEmpty()) {
+                    ApkInfoActivity.this.updateStringList();
+                } else {
+                    ApkInfoActivity.this.searchStringByKeyword(keyword);
+                }
+            }
+        });
+        EditText manifestKeyword = (EditText) findViewById(R.id.mf_keyword);
+        manifestKeyword.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                String keyword = s.toString().trim();
+                if (!keyword.isEmpty()) {
+                    ApkInfoActivity.this.searchManifestKeyword(keyword, false, false);
+                }
+            }
+        });
+        EditText resourceKeyword = (EditText) findViewById(R.id.et_res_keyword);
+        resourceKeyword.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                String keyword = s.toString().trim();
+                if (ApkInfoActivity.this.resListAdapter == null) {
+                    return;
+                }
+                if (keyword.isEmpty()) {
+                    if (ApkInfoActivity.this.activeTextSearchDialog != null) {
+                        ApkInfoActivity.this.activeTextSearchDialog.dismiss();
+                        ApkInfoActivity.this.activeTextSearchDialog = null;
+                    }
+                    if (ApkInfoActivity.this.activeFilenameSearchDialog != null) {
+                        ApkInfoActivity.this.activeFilenameSearchDialog.dismiss();
+                        ApkInfoActivity.this.activeFilenameSearchDialog = null;
+                    }
+                } else {
+                    ApkInfoActivity.this.startResourceSearch(keyword, false);
+                }
+            }
+        });
+    }
+
+    private void searchManifestKeyword(String keyword, boolean fromSelection, boolean showToast) {
+        if (keyword == null || keyword.isEmpty() || this.manifestEditor == null) {
+            return;
+        }
+        String source = this.manifestEditor.getText().toString();
+        int start = fromSelection ? Math.max(0, this.manifestEditor.getSelectionEnd()) : 0;
+        int found = source.indexOf(keyword, start);
+        if (found < 0 && fromSelection && start > 0) {
+            found = source.indexOf(keyword);
+        }
+        if (found < 0) {
+            if (showToast) {
+                Toast.makeText(this, R.string.notfound_in_manifest, Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        if (fromSelection || showToast) {
+            this.manifestEditor.requestFocus();
+        }
+        this.manifestEditor.setSelection(found, found + keyword.length());
     }
 
     @Override // android.view.View.OnClickListener
@@ -1332,7 +1428,10 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
                 updateStringList();
             }
             InputMethodManager inputMethodManager = (InputMethodManager) getSystemService("input_method");
-            inputMethodManager.hideSoftInputFromWindow(getCurrentFocus().getWindowToken(), 2);
+            View focus = getCurrentFocus();
+            if (focus != null) {
+                inputMethodManager.hideSoftInputFromWindow(focus.getWindowToken(), 2);
+            }
             return;
         }
         if (id == R.id.btn_search_mf) {
@@ -1343,17 +1442,7 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
                 return;
             }
             this.mfKeywordAdapter.addInputHistory(keyword2);
-            if (this.manifestEditor == null) return;
-            String source = this.manifestEditor.getText().toString();
-            int start = Math.max(0, this.manifestEditor.getSelectionEnd());
-            int found = source.indexOf(keyword2, start);
-            if (found < 0 && start > 0) found = source.indexOf(keyword2);
-            if (found < 0) {
-                Toast.makeText(this, R.string.notfound_in_manifest, Toast.LENGTH_SHORT).show();
-            } else {
-                this.manifestEditor.requestFocus();
-                this.manifestEditor.setSelection(found, found + keyword2.length());
-            }
+            searchManifestKeyword(keyword2, true, true);
             return;
         }
         if (id == R.id.menu_search_res) {
@@ -1363,20 +1452,7 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
                 Toast.makeText((Context) this, R.string.empty_input_tip, 0).show();
                 return;
             }
-            if (this.resListAdapter != null) {
-                ArrayList<String> filenameList = new ArrayList<>();
-                ArrayList<FileRecord> records = new ArrayList<>();
-                String curFolder = this.resListAdapter.getData(records);
-                if (!"..".equals(records.get(0).fileName)) {
-                    filenameList.add(records.get(0).fileName);
-                }
-                for (int i = 1; i < records.size(); i++) {
-                    filenameList.add(records.get(i).fileName);
-                }
-                boolean bSearchFilename = !this.searchTextContent;
-                searchInResourceFiles(keyword3, curFolder, filenameList, bSearchFilename, this.searchResSensitive);
-                return;
-            }
+            startResourceSearch(keyword3, true);
             return;
         }
         if (id == R.id.imageview_dex2smali) {
@@ -1412,15 +1488,71 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         }
     }
 
-    protected void searchInResourceFiles(String keyword, String directory, ArrayList<String> filenameList, boolean bSearchFilename, boolean caseSensitive) {
-        if (this.resKeywordAdapter != null) {
+    private void startResourceSearch(String keyword, boolean saveHistory) {
+        if (this.resListAdapter == null) {
+            return;
+        }
+        ArrayList<String> filenameList = new ArrayList<>();
+        ArrayList<FileRecord> records = new ArrayList<>();
+        String curFolder = this.resListAdapter.getData(records);
+        if (records.isEmpty()) {
+            return;
+        }
+        if (!"..".equals(records.get(0).fileName)) {
+            filenameList.add(records.get(0).fileName);
+        }
+        for (int i = 1; i < records.size(); i++) {
+            filenameList.add(records.get(i).fileName);
+        }
+        boolean bSearchFilename = !this.searchTextContent;
+        searchInResourceFiles(keyword, curFolder, filenameList, bSearchFilename,
+                this.searchResSensitive, saveHistory);
+    }
+
+    protected void searchInResourceFiles(String keyword, String directory, ArrayList<String> filenameList,
+            boolean bSearchFilename, boolean caseSensitive) {
+        searchInResourceFiles(keyword, directory, filenameList, bSearchFilename, caseSensitive, true);
+    }
+
+    protected void searchInResourceFiles(String keyword, String directory, ArrayList<String> filenameList,
+            boolean bSearchFilename, boolean caseSensitive, boolean saveHistory) {
+        if (saveHistory && this.resKeywordAdapter != null) {
             this.resKeywordAdapter.addInputHistory(keyword);
         }
         if (bSearchFilename) {
-            SearchFilenameDialog dlg = new SearchFilenameDialog(this, directory, filenameList, keyword, caseSensitive);
-            dlg.show();
+            if (this.activeTextSearchDialog != null) {
+                this.activeTextSearchDialog.dismiss();
+                this.activeTextSearchDialog = null;
+            }
+            if (this.activeFilenameSearchDialog != null
+                    && this.activeFilenameSearchDialog.isShowing()
+                    && this.activeFilenameSearchDialog.matchesSearch(directory, filenameList, caseSensitive)) {
+                this.activeFilenameSearchDialog.updateKeyword(keyword);
+                return;
+            }
+            if (this.activeFilenameSearchDialog != null) {
+                this.activeFilenameSearchDialog.dismiss();
+            }
+            this.activeFilenameSearchDialog = new SearchFilenameDialog(
+                    this, directory, filenameList, keyword, caseSensitive);
+            this.activeFilenameSearchDialog.show();
         } else {
-            new SearchTextDialog(this, directory, filenameList, keyword, caseSensitive).show();
+            if (this.activeFilenameSearchDialog != null) {
+                this.activeFilenameSearchDialog.dismiss();
+                this.activeFilenameSearchDialog = null;
+            }
+            if (this.activeTextSearchDialog != null
+                    && this.activeTextSearchDialog.isShowing()
+                    && this.activeTextSearchDialog.matchesSearch(directory, filenameList, caseSensitive)) {
+                this.activeTextSearchDialog.updateKeyword(keyword);
+                return;
+            }
+            if (this.activeTextSearchDialog != null) {
+                this.activeTextSearchDialog.dismiss();
+            }
+            this.activeTextSearchDialog = new SearchTextDialog(
+                    this, directory, filenameList, keyword, caseSensitive);
+            this.activeTextSearchDialog.show();
         }
     }
 
@@ -4128,6 +4260,10 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         // deferred (or skipped), which made the String tab show an empty ListView
         // even though allStringValues and the language list were populated.
         updateStringList();
+        EditText stringKeyword = (EditText) findViewById(R.id.keyword_edit);
+        if (stringKeyword != null && stringKeyword.length() > 0) {
+            searchStringByKeyword(stringKeyword.getText().toString().trim());
+        }
     }
 
     private void resetSpinner() {
@@ -4153,6 +4289,10 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         this.resourceList.setAdapter((ListAdapter) this.resListAdapter);
         this.resourceList.setOnItemClickListener(this);
         this.resourceList.setOnItemLongClickListener(this);
+        EditText resourceKeyword = (EditText) findViewById(R.id.et_res_keyword);
+        if (resourceKeyword != null && resourceKeyword.length() > 0) {
+            startResourceSearch(resourceKeyword.getText().toString().trim(), false);
+        }
         ManifestEditorPalette headerColors = ManifestEditorPalette.forDark(GlobalConfig.instance(this).isDarkTheme());
         View manifestHeader = findViewById(R.id.manifest_header);
         if (manifestHeader != null) {
@@ -4768,6 +4908,10 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
             if (!this.manifestDirty) text = ManifestTagFormatter.format(text);
             this.manifestEditor.setText(text);
             this.manifestEditor.setEnabled(true);
+            EditText manifestKeyword = (EditText) findViewById(R.id.mf_keyword);
+            if (manifestKeyword != null && manifestKeyword.length() > 0) {
+                searchManifestKeyword(manifestKeyword.getText().toString().trim(), false, false);
+            }
         } catch (Exception e) {
             this.manifestEditor.setEnabled(false);
             Toast.makeText(this, getString(R.string.lab_manifest_load_failed) + "\n" + e, Toast.LENGTH_LONG).show();

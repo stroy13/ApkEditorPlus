@@ -354,6 +354,23 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
                 return false;
             }
         });
+        this.findText.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (s.length() > 0) {
+                    TextEditNormalActivity.this.executeFindWrapAction(false);
+                    TextEditNormalActivity.this.findText.requestFocus();
+                }
+            }
+        });
         this.replaceText.setOnKeyListener(new View.OnKeyListener() {
             @Override
             public boolean onKey(View v, int keyCode, KeyEvent event) {

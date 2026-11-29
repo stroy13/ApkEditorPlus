@@ -326,6 +326,23 @@ public class EditorActivity extends CustomizedLangActivity implements View.OnCli
                 return false;
             }
         });
+        this.findText.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (s.length() > 0) {
+                    EditorActivity.this.executeFindWrapAction(false);
+                    EditorActivity.this.findText.requestFocus();
+                }
+            }
+        });
         this.replaceText.setOnKeyListener(new View.OnKeyListener() {
             @Override
             public final boolean onKey(View view, int i, KeyEvent keyEvent) {
