@@ -151,7 +151,7 @@ public class LiveSearchRegressionTest {
         assertTrue(base.contains("button.setActivated(selected)"));
         assertTrue(base.contains("button.setContentDescription(label)"));
         assertTrue(base.contains("button.setTooltipText(label)"));
-        assertTrue(base.contains("selected ? R.attr.labAccent : R.attr.labMuted"));
+        assertFalse(base.contains("setImageTintList("));
         assertTrue(base.contains("R.string.resource_search_contents"));
         assertTrue(base.contains("R.string.resource_search_filenames"));
         assertTrue(base.contains("R.string.resource_case_sensitive"));
@@ -159,12 +159,15 @@ public class LiveSearchRegressionTest {
         assertFalse(extended.contains("menuItem_searchOptions.setOnClickListener"));
         assertFalse(extended.contains("menuItem_searchCaseS.setOnClickListener"));
         for (String module : new String[]{"apkEditor", "apkEditorPlus"}) {
-            String selector = source(module + "/src/main/res/drawable/resource_search_toggle.xml");
-            assertTrue(selector.contains("state_activated=\"true\""));
-            assertTrue(selector.contains("?labAccent"));
             for (String layout : new String[]{"layout/activity_apkinfo.xml", "layout/activity_apkinfo_copy.xml", "layout-land/activity_apkinfo.xml"}) {
                 String xml = source(module + "/src/main/res/" + layout);
-                assertTrue(xml, xml.indexOf("@drawable/resource_search_toggle") != xml.lastIndexOf("@drawable/resource_search_toggle"));
+                assertFalse(xml, xml.contains("@drawable/resource_search_toggle"));
+                for (String id : new String[]{"menu_caseinsensitive", "menu_searchoptions"}) {
+                    int buttonStart = xml.indexOf("id/" + id + "\"");
+                    assertTrue(xml, buttonStart >= 0);
+                    int buttonEnd = xml.indexOf(">", buttonStart);
+                    assertTrue(xml, xml.substring(buttonStart, buttonEnd).contains("@android:color/transparent"));
+                }
             }
         }
     }

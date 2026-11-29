@@ -505,7 +505,7 @@
                             android:id="@+id/menu_caseinsensitive"
                             android:layout_width="40dip"
                             android:layout_height="match_parent"
-                            android:background="@drawable/resource_search_toggle">
+                            android:background="@android:color/transparent">
 
                             <ImageView
                                 android:id="@+id/imageview_insensitive_check"
@@ -519,7 +519,7 @@
                             android:id="@+id/menu_searchoptions"
                             android:layout_width="40dip"
                             android:layout_height="match_parent"
-                            android:background="@drawable/resource_search_toggle">
+                            android:background="@android:color/transparent">
 
                             <ImageView
                                 android:id="@+id/imageview_text_check"
