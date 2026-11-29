@@ -261,7 +261,7 @@ public class Document implements Serializable {
         // with a deterministic line tokenizer instead of silently showing a
         // completely white document.
         if ("smali.xml".equals(this.syntaxName)) {
-            return SmaliSyntaxFallback.parse(text, colors, cancelled);
+            return SmaliSyntaxFallback.parse(text, colors, cancelled, maxTokensPerLine);
         }
         // Large-file mode parses individual visible rows. Use the bounded XML
         // tokenizer there even when the device's SAX mode loads successfully;
