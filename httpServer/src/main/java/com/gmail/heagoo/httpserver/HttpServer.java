@@ -167,8 +167,7 @@ public class HttpServer extends NanoHTTPD {
 
                 File file = new File(filePath);
                 if ("/filetree.htm".equals(uri) && file.isFile()) {
-                    String html = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
-                    return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html);
+                    return browseFiles(file, parms);
                 }
                 if (file.isFile()) {
                     LogUtil.d(TAG, "file path = " + file.getAbsolutePath());
@@ -194,7 +193,10 @@ public class HttpServer extends NanoHTTPD {
     private Response openSession() {
         Response response = newFixedLengthResponse(SEE_OTHER, "text/plain", "Opening editor");
         response.addHeader("Location", "/");
-        response.addHeader("Set-Cookie", "apkeditor_session=" + sessionToken + "; HttpOnly; SameSite=Strict; Path=/");
+        // Lax permits the top-level GET after a browser opens the link from an
+        // external app. Strict suppresses the cookie on that redirect. Writes
+        // remain POST-only and require both the same Origin and CSRF token.
+        response.addHeader("Set-Cookie", "apkeditor_session=" + sessionToken + "; HttpOnly; SameSite=Lax; Path=/");
         return response;
     }
 
@@ -468,6 +470,57 @@ public class HttpServer extends NanoHTTPD {
 
     private Response notFound() {
         return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/html", "Not Found!");
+    }
+
+    /** Native links work for touch and keyboard, independently of tree-widget JavaScript. */
+    private Response browseFiles(File template, Map<String, String> params) throws IOException {
+        String node = params.get("node");
+        if (node == null) node = "";
+        File dir;
+        try {
+            dir = resolveProjectFile(node);
+        } catch (IOException e) {
+            return notFound();
+        }
+        if (!dir.isDirectory()) return notFound();
+        File[] files = dir.listFiles();
+        if (files == null) return reject(Response.Status.INTERNAL_ERROR, "Cannot list directory");
+        List<File> sorted = Arrays.asList(files);
+        Collections.sort(sorted, new FileComparator());
+        StringBuilder entries = new StringBuilder();
+        if (!node.isEmpty()) {
+            int slash = node.lastIndexOf('/');
+            String parent = slash < 0 ? "" : node.substring(0, slash);
+            entries.append("<a class=\"entry\" href=\"/filetree.htm?node=")
+                    .append(escapeHtml(urlEncode(parent)))
+                    .append("\"><span class=\"icon\">←</span><span class=\"name\">Назад / Up</span></a>");
+        }
+        for (File child : sorted) {
+            String path = node.isEmpty() ? child.getName() : node + "/" + child.getName();
+            boolean directory = child.isDirectory();
+            String href = (directory ? "/filetree.htm?node=" : "/readFile?path=") + urlEncode(path);
+            entries.append("<a class=\"entry\" href=\"").append(escapeHtml(href)).append("\"");
+            if (!directory) {
+                // The link still opens in the named frame if scripting is disabled.
+                entries.append(" target=\"content\" onclick=\"try { parent.showEditor(); } catch (e) {}\"");
+            }
+            entries.append("><span class=\"icon\" aria-hidden=\"true\">")
+                    .append(directory ? "▸" : "•")
+                    .append("</span><span class=\"name\">")
+                    .append(escapeHtml(child.getName())).append("</span></a>");
+        }
+        if (sorted.isEmpty()) entries.append("<p class=\"empty\">Папка пуста / Empty folder</p>");
+        String source = new String(Files.readAllBytes(template.toPath()), StandardCharsets.UTF_8);
+        int locationSlot = source.indexOf("__LOCATION__");
+        int entriesSlot = source.indexOf("__ENTRIES__");
+        if (locationSlot < 0 || entriesSlot < locationSlot + "__LOCATION__".length()) {
+            return reject(Response.Status.INTERNAL_ERROR, "Invalid file browser template");
+        }
+        String html = source.substring(0, locationSlot)
+                + escapeHtml(node.isEmpty() ? "Проект / Project" : node)
+                + source.substring(locationSlot + "__LOCATION__".length(), entriesSlot)
+                + entries + source.substring(entriesSlot + "__ENTRIES__".length());
+        return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html);
     }
 
     private Response listFiles(Map<String, String> params) {

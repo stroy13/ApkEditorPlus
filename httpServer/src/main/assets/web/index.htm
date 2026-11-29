@@ -17,6 +17,8 @@
     #sidebar { width: 300px; min-width: 200px; max-width: 40%; border: 0; background: #f4f7fa; }
     #content { flex: 1; min-width: 0; border: 0; background: white; }
     @media (max-width: 700px) {
+      header strong { display: none; }
+      header button { flex: 1; min-width: 0; padding: 8px 4px; font-size: 14px; }
       #sidebar, #content { max-width: none; width: 100%; flex: 1; }
       body.show-tree #content, body.show-editor #sidebar { display: none; }
     }
@@ -30,7 +32,7 @@
   </header>
   <main>
     <iframe src="filetree.htm" id="sidebar" title="Файлы / Files"></iframe>
-    <iframe src="right.htm" id="content" title="Редактор / Editor"></iframe>
+    <iframe src="right.htm" name="content" id="content" title="Редактор / Editor"></iframe>
   </main>
   <script>
     function showTree() { document.body.className = 'show-tree'; }

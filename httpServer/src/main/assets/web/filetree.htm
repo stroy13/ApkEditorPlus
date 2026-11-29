@@ -3,40 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="jqtree.css">
-  <script src="jquery.min.js"></script>
-  <script src="tree.jquery.js"></script>
   <style>
+    * { box-sizing: border-box; }
     body { margin: 0; font: 16px system-ui, sans-serif; background: #f4f7fa; color: #172633; }
-    #tree1 { padding: 8px; overflow-x: auto; }
-    ul.jqtree-tree .jqtree-element { min-height: 42px; display: flex; align-items: center; }
-    ul.jqtree-tree .jqtree-title { padding: 8px 2px; color: #173a50; overflow-wrap: anywhere; }
-    ul.jqtree-tree .jqtree-toggler { min-width: 32px; padding: 8px; text-align: center; margin-right: 0; }
-    ul.jqtree-tree .jqtree-title:not(.jqtree-title-folder) { margin-left: 34px; }
-    ul.jqtree-tree li.jqtree-folder { margin-bottom: 0; }
-    #error { padding: 12px; color: #a21d1d; }
+    nav { padding: 8px; }
+    .location { padding: 8px 10px; overflow-wrap: anywhere; font-weight: bold; }
+    a.entry { display: flex; align-items: center; min-height: 48px; padding: 9px 10px;
+      text-decoration: none; color: #173a50; border-bottom: 1px solid #dae2e9;
+      -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+    a.entry:focus-visible { outline: 2px solid #4169ad; outline-offset: -2px; }
+    a.entry:active { background: #cfdeec; }
+    .icon { width: 30px; flex: none; color: #456986; }
+    .name { min-width: 0; overflow-wrap: anywhere; }
+    .empty { padding: 12px; }
   </style>
 </head>
 <body>
-<div id="tree1" data-url="/listFiles"></div>
-<div id="error" role="alert" hidden>Не удалось загрузить файлы. Перезапустите веб-сервер. / Cannot load files. Restart the web server.</div>
-<script>
-  var tree = $('#tree1');
-  tree.on('tree.click', function(event) {
-    var node = event.node;
-    if (node.is_directory) {
-      tree.tree('toggle', node, false);
-    } else {
-      window.parent.openFile(node.id);
-    }
-  });
-  tree.tree({
-    dragAndDrop: false,
-    selectable: true,
-    slide: false,
-    onLoadFailed: function() { document.getElementById('error').hidden = false; },
-    onCanSelectNode: function(node) { return !node.is_directory; }
-  });
-</script>
+<nav aria-label="Файлы / Files">
+  <div class="location">__LOCATION__</div>
+  __ENTRIES__
+</nav>
 </body>
 </html>

@@ -38,9 +38,9 @@ async function main() {
       const activate = locator => mobile ? locator.tap() : locator.click();
       await activate(tree.getByText(dirName, { exact: true }));
       await activate(tree.getByText('empty-folder', { exact: true }));
-      await page.waitForTimeout(250);
-      await activate(tree.getByText('empty-folder', { exact: true }));
+      await tree.getByText('Папка пуста / Empty folder', { exact: true }).waitFor();
       assert(!page.frames().some(frame => frame.url().includes('/readFile?')));
+      await activate(tree.getByText('Назад / Up', { exact: true }));
       await activate(tree.getByText(fileName, { exact: true }));
       const editor = page.frameLocator('#content');
       await editor.locator('.ace_content').waitFor();
@@ -53,11 +53,44 @@ async function main() {
       assert.equal((await saving).status(), 200);
       assert.equal(fs.readFileSync(fullPath, 'utf8'), text);
       if (mobile) await activate(page.getByRole('button', { name: 'Файлы / Files' }));
-      await activate(tree.getByText(dirName, { exact: true }));
+      await activate(tree.getByText('Назад / Up', { exact: true }));
+      await tree.getByText(dirName, { exact: true }).waitFor();
       assert.deepEqual(errors, []);
       console.log((mobile ? 'Mobile' : 'Desktop') + ': automatic sign-in, navigation, edit and save OK');
       await context.close();
     }
+    // Directory and file links still navigate when scripts are disabled.
+    // On a phone the user can switch to the editor after re-enabling scripts.
+    const noJs = await browser.newContext({ javaScriptEnabled: false });
+    const noJsPage = await noJs.newPage();
+    await noJsPage.goto(url);
+    const noJsTree = noJsPage.frameLocator('#sidebar');
+    await noJsTree.getByText(dirName, { exact: true }).click();
+    await noJsTree.getByText(fileName, { exact: true }).click();
+    await noJsPage.waitForFunction(() => {
+      const frame = document.getElementById('content');
+      return frame.contentWindow.location.pathname === '/readFile';
+    });
+    console.log('Native file and folder navigation without scripts OK');
+    await noJs.close();
+
+    // App/browser links can be cross-site navigations. Strict cookies are not
+    // sent on the redirect, causing a spurious login page despite a valid URL.
+    const crossContext = await browser.newContext();
+    const crossPage = await crossContext.newPage();
+    await crossPage.goto('data:text/html,<html><body>External</body></html>');
+    await crossPage.evaluate(privateUrl => {
+      const link = document.createElement('a');
+      link.href = privateUrl;
+      link.textContent = 'Open editor';
+      document.body.appendChild(link);
+    }, url);
+    await crossPage.getByText('Open editor', { exact: true }).click();
+    await crossPage.frameLocator('#sidebar').getByText(dirName, { exact: true }).waitFor();
+    assert.equal(crossPage.url(), root + '/');
+    console.log('Cross-site automatic sign-in OK');
+    await crossContext.close();
+
     const context = await browser.newContext();
     const page = await context.newPage();
     await page.goto(root + '/');

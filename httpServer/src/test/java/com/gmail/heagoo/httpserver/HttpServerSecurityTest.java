@@ -179,7 +179,7 @@ public class HttpServerSecurityTest {
             assertTrue(response, response.toLowerCase().contains("location: /"));
             assertTrue(response, response.contains("apkeditor_session=" + token));
             assertTrue(response, response.contains("HttpOnly"));
-            assertTrue(response, response.contains("SameSite=Strict"));
+            assertTrue(response, response.contains("SameSite=Lax"));
             assertEquals(200, status(request("/listFiles", "GET", "apkeditor_session=" + token)));
         }
         String invalid = loginWithForm("wrong", origin);
@@ -223,8 +223,8 @@ public class HttpServerSecurityTest {
         assertTrue(index.contains("showEditor()"));
         assertTrue(index.contains("encodeURIComponent(path)"));
         String tree = body(request("/filetree.htm", "GET", cookie));
-        assertTrue(tree.contains("window.parent.openFile(node.id)"));
-        assertTrue(tree.contains("min-height: 42px"));
+        assertTrue(tree.contains("min-height: 48px"));
+        assertFalse(tree.contains("tree.jquery.js"));
         assertTrue(new File(project, "empty-folder").mkdir());
         JsonArray entries = JsonParser.parseString(body(request("/listFiles", "GET", cookie))).getAsJsonArray();
         assertTrue(entries.get(0).getAsJsonObject().get("is_directory").getAsBoolean());
@@ -233,6 +233,23 @@ public class HttpServerSecurityTest {
         String unsupported = body(request("/readFile?path=classes.dex", "GET", cookie));
         assertTrue(unsupported.contains("classes.dex"));
         assertTrue(unsupported.contains("нельзя открыть как текст"));
+    }
+
+    @Test public void fileBrowserEscapesNamesAndKeepsNavigationInsideProject() throws Exception {
+        String dirName = "__ENTRIES__ & <folder>";
+        File dir = new File(project, dirName);
+        assertTrue(dir.mkdir());
+        String fileName = "__LOCATION__ & \"test\".txt";
+        Files.write(new File(dir, fileName).toPath(), "test".getBytes(StandardCharsets.UTF_8));
+        String root = body(request("/filetree.htm", "GET", cookie));
+        assertTrue(root.contains("/filetree.htm?node=" + enc(dirName)));
+        assertTrue(root.contains("__ENTRIES__ &amp; &lt;folder&gt;"));
+        String nested = body(request("/filetree.htm?node=" + enc(dirName), "GET", cookie));
+        assertTrue(nested.contains("__ENTRIES__ &amp; &lt;folder&gt;"));
+        assertTrue(nested.contains("/readFile?path=" + enc(dirName + "/" + fileName)));
+        assertTrue(nested.contains("__LOCATION__ &amp; &quot;test&quot;.txt"));
+        assertFalse(nested.contains("<folder>"));
+        assertEquals(404, status(request("/filetree.htm?node=" + enc("../"), "GET", cookie)));
     }
 
     @Test public void preservesContentAndEscapesFilenames() throws Exception {
@@ -250,7 +267,11 @@ public class HttpServerSecurityTest {
         assertFalse(editor.contains("<script>привет</script>"));
         assertTrue(editor.contains("X-Apkeditor-Csrf"));
         assertTrue(editor.contains("Your edits are still open"));
-        assertTrue(body(request("/filetree.htm", "GET", cookie)).contains("window.parent.openFile(node.id)"));
+        String listing = body(request("/filetree.htm", "GET", cookie));
+        assertTrue(listing.contains("/readFile?path=" + enc(name)));
+        assertTrue(listing.contains("target=\"content\""));
+        assertTrue(listing.contains("&amp; &quot;quote&quot;.txt"));
+        assertEquals(404, status(request("/filetree.htm?node=..", "GET", cookie)));
         assertTrue(body(request("/", "GET", cookie)).contains("encodeURIComponent(path)"));
     }
 }
