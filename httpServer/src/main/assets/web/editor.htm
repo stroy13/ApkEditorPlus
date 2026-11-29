@@ -11,10 +11,11 @@
         overflow: hidden;
     }
 
+    #back { position: absolute; top: 0; left: 0; right: 0; height: 52px; padding: 12px; }
     #editor {
         margin: 0;
         position: absolute;
-        top: 0;
+        top: 52px;
         bottom: 52px;
         left: 0;
         right: 0;
@@ -43,6 +44,7 @@
 </head>
 <body>
 
+<a id="back" href="__BACK__">← Файлы / Files</a>
 <pre id="editor">__CONTENT__</pre>
 
 <script src="src-min-noconflict/ace.js" type="text/javascript" charset="utf-8"></script>

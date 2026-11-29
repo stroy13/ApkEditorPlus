@@ -17,6 +17,10 @@ async function main() {
   const relativePath = dirName + '/' + fileName;
   fs.writeFileSync(fullPath, '.class public Lexample/Test;\n');
   fs.mkdirSync(path.join(folder, 'empty-folder'));
+  fs.mkdirSync(path.join(folder, 'second-folder'));
+  fs.writeFileSync(path.join(folder, 'second.smali'), '.class public LSecond;\n');
+  fs.writeFileSync(path.join(folder, 'medium.smali'), '.method public test()V\n    return-void\n.end method\n'.repeat(20000));
+  fs.writeFileSync(path.join(folder, 'large.smali'), Buffer.alloc(4 * 1024 * 1024 + 1, 65));
   let browser;
   try {
     browser = await chromium.launch({
@@ -42,26 +46,38 @@ async function main() {
       assert(!page.frames().some(frame => frame.url().includes('/readFile?')));
       await activate(tree.getByText('Назад / Up', { exact: true }));
       await activate(tree.getByText(fileName, { exact: true }));
-      const editor = page.frameLocator('#content');
-      await editor.locator('.ace_content').waitFor();
-      assert.equal(await editor.locator('#path').inputValue(), relativePath);
-      const editorFrame = page.frames().find(frame => frame.url().includes('/readFile?'));
+      await page.locator('.ace_content').waitFor();
+      await page.locator('#file-status').getByText(relativePath, { exact: true }).waitFor();
+      assert(!page.frames().some(frame => frame.url().includes('/readFile?')));
       const text = '.class public Lexample/Test;\n# сохранено ' + (mobile ? 'mobile' : 'desktop') + '\n';
-      await editorFrame.evaluate(value => editor.session.setValue(value), text);
+      await page.evaluate(value => webEditor.session.setValue(value), text);
       if (mobile) {
         await activate(page.getByRole('button', { name: 'Файлы / Files' }));
         await activate(tree.getByText('Назад / Up', { exact: true }));
         await tree.getByText(dirName, { exact: true }).waitFor();
         await activate(page.getByRole('button', { name: 'Редактор / Editor' }));
-        assert.equal(await editorFrame.evaluate(() => editor.session.getValue()), text);
+        assert.equal(await page.evaluate(() => webEditor.session.getValue()), text);
       }
+      // Failed and oversized loads must retain dirty edits and allow navigation.
+      if (mobile) {
+        await activate(page.getByRole('button', { name: 'Файлы / Files' }));
+        await activate(tree.getByText(dirName, { exact: true }));
+      }
+      page.once('dialog', dialog => dialog.accept());
+      await activate(tree.getByText('large.smali', { exact: true }));
+      await page.locator('#file-status').getByText(/слишком большой/).waitFor();
+      assert.equal(await page.evaluate(() => webEditor.session.getValue()), text);
+      if (mobile) await activate(page.getByRole('button', { name: 'Файлы / Files' }));
+      await activate(tree.getByText('second-folder', { exact: true }));
+      await tree.getByText('Папка пуста / Empty folder', { exact: true }).waitFor();
+      await activate(tree.getByText('Назад / Up', { exact: true }));
+      if (mobile) await activate(page.getByRole('button', { name: 'Редактор / Editor' }));
       const saving = page.waitForResponse(response => response.url() === root + '/saveFile' && response.request().method() === 'POST');
-      await activate(editor.locator('#btn_save'));
+      await activate(page.locator('#btn_save'));
       assert.equal((await saving).status(), 200);
       assert.equal(fs.readFileSync(fullPath, 'utf8'), text);
       if (mobile) {
         await activate(page.getByRole('button', { name: 'Файлы / Files' }));
-        await activate(tree.getByText(dirName, { exact: true }));
       }
       await activate(tree.getByText('Назад / Up', { exact: true }));
       await tree.getByText(dirName, { exact: true }).waitFor();
@@ -87,6 +103,63 @@ async function main() {
     console.log('Folder navigation with blocked fragment requests OK');
     await fallback.close();
 
+    // Block an individual file request; an existing dirty document stays intact.
+    const failure = await browser.newContext();
+    const failurePage = await failure.newPage();
+    await failurePage.goto(url);
+    const failureTree = failurePage.locator('#sidebar');
+    await failureTree.getByText(dirName, { exact: true }).click();
+    await failureTree.getByText(fileName, { exact: true }).click();
+    await failurePage.locator('.ace_content').waitFor();
+    const dirtyText = '# несохранённый текст\n';
+    await failurePage.evaluate(value => webEditor.session.setValue(value), dirtyText);
+    await failurePage.route('**/fileData?*second.smali', route => route.abort());
+    failurePage.once('dialog', dialog => dialog.accept());
+    await failureTree.getByText('second.smali', { exact: true }).click();
+    await failurePage.locator('#file-status').getByText(/Не удалось открыть файл/).waitFor();
+    assert.equal(await failurePage.evaluate(() => webEditor.session.getValue()), dirtyText);
+    await failurePage.route('**/saveFile', route => route.fulfill({ status: 500, body: 'Save failed' }));
+    await failurePage.locator('#btn_save').click();
+    await failurePage.locator('#file-status').getByText(/Не удалось сохранить/).waitFor();
+    assert.equal(await failurePage.evaluate(() => webEditor.session.getValue()), dirtyText);
+    assert(await failurePage.locator('#btn_save').isEnabled());
+    await failureTree.getByText('second-folder', { exact: true }).click();
+    await failureTree.getByText('Папка пуста / Empty folder', { exact: true }).waitFor();
+    await failureTree.getByText('Назад / Up', { exact: true }).click();
+    await failureTree.getByText('medium.smali', { exact: true }).waitFor();
+    failurePage.once('dialog', dialog => dialog.accept());
+    await failureTree.getByText('medium.smali', { exact: true }).click();
+    await failurePage.locator('#file-status').getByText(dirName + '/medium.smali', { exact: true }).waitFor();
+    assert((await failurePage.evaluate(() => webEditor.session.getValue())).length > 900000);
+    await failure.close();
+    console.log('File request failure, navigation and approximately 1 MiB smali OK');
+
+    // Edits made while a different file is loading must not be overwritten.
+    const race = await browser.newContext();
+    const racePage = await race.newPage();
+    await racePage.goto(url);
+    const raceTree = racePage.locator('#sidebar');
+    await raceTree.getByText(dirName, { exact: true }).click();
+    await raceTree.getByText(fileName, { exact: true }).click();
+    await racePage.locator('.ace_content').waitFor();
+    let releaseRequest;
+    const held = new Promise(resolve => { releaseRequest = resolve; });
+    let requestStarted;
+    const started = new Promise(resolve => { requestStarted = resolve; });
+    await racePage.route('**/fileData?*second.smali', async route => {
+      requestStarted();
+      await held;
+      await route.continue();
+    });
+    await raceTree.getByText('second.smali', { exact: true }).click();
+    await started;
+    await racePage.evaluate(value => webEditor.session.setValue(value), dirtyText);
+    releaseRequest();
+    await racePage.locator('#file-status').getByText(/Текст изменился во время загрузки/).waitFor();
+    assert.equal(await racePage.evaluate(() => webEditor.session.getValue()), dirtyText);
+    await race.close();
+    console.log('Editing during a pending open preserves changes OK');
+
     // Directory and file links still navigate when scripts are disabled.
     // On a phone the user can switch to the editor after re-enabling scripts.
     const noJs = await browser.newContext({ javaScriptEnabled: false });
@@ -98,10 +171,10 @@ async function main() {
     await noJsTree.getByText('Папка пуста / Empty folder', { exact: true }).waitFor();
     await noJsTree.getByText('Назад / Up', { exact: true }).click();
     await noJsTree.getByText(fileName, { exact: true }).click();
-    await noJsPage.waitForFunction(() => {
-      const frame = document.getElementById('content');
-      return frame.contentWindow.location.pathname === '/readFile';
-    });
+    assert.equal(new URL(noJsPage.url()).pathname, '/readFile');
+    assert(await noJsPage.getByRole('link', { name: '← Файлы / Files' }).isVisible());
+    await noJsPage.getByRole('link', { name: '← Файлы / Files' }).click();
+    await noJsPage.locator('#sidebar').getByText(fileName, { exact: true }).waitFor();
     console.log('Native file and folder navigation without scripts OK');
     await noJs.close();
 

@@ -27,6 +27,7 @@ public class HttpServer extends NanoHTTPD {
     private static final String[] customizedUris = new String[]{
             "/listFiles",
             "/readFile",
+            "/fileData",
             "/readImage",
             "/saveFile"
     };
@@ -37,6 +38,7 @@ public class HttpServer extends NanoHTTPD {
     private volatile String sessionToken = randomToken();
     private static final Gson JSON = new Gson();
     private static final long MAX_REQUEST_BYTES = 8 * 1024 * 1024;
+    static final int MAX_EDIT_BYTES = 4 * 1024 * 1024;
     private static final Response.IStatus SEE_OTHER = new Response.IStatus() {
         @Override public int getRequestStatus() { return 303; }
         @Override public String getDescription() { return "303 See Other"; }
@@ -152,6 +154,8 @@ public class HttpServer extends NanoHTTPD {
                         return listFiles(parms);
                     case "/readFile":
                         return readFile(parms);
+                    case "/fileData":
+                        return fileData(parms);
                     case "/readImage":
                         return readImage(parms);
                     case "/saveFile":
@@ -330,7 +334,7 @@ public class HttpServer extends NanoHTTPD {
                 initEditorTemplate();
             }
             try {
-                String content = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+                String content = readEditableText(file);
                 // Base64 avoids HTML parser entity/newline transformations and script injection.
                 String encoded = Base64.getEncoder().encodeToString(content.getBytes(StandardCharsets.UTF_8));
                 String html = editorTemplate.replace("__MODE__", editMode)
@@ -340,12 +344,64 @@ public class HttpServer extends NanoHTTPD {
                         .replace("type: \"POST\",", "type: \"POST\", headers: {'X-Apkeditor-Csrf': '" + sessionToken + "'},")
                         .replace("error: function(result)\n          {\n            window.location.href = location.href;\n          }",
                                 "error: function(result) { alert('Save failed. Your edits are still open.'); }")
+                        .replace("__BACK__", escapeHtml(parentDirectoryUrl(relativePath)))
                         .replace("__PATH__", escapeHtml(relativePath));
                 return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html);
+            } catch (TextFileTooLargeException e) {
+                return reject(Response.Status.BAD_REQUEST, "Файл слишком большой для веб-редактора (максимум 4 МиБ). / File exceeds 4 MiB.");
             } catch (IOException e) {
                 return notFound();
             }
         }
+    }
+
+    /** Limit both the size check and the read, even if a file grows during reading. */
+    private String readEditableText(File file) throws IOException {
+        if (file.length() > MAX_EDIT_BYTES) throw new TextFileTooLargeException();
+        try (InputStream in = new FileInputStream(file);
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            int total = 0;
+            while ((count = in.read(buffer)) != -1) {
+                total += count;
+                if (total > MAX_EDIT_BYTES) throw new TextFileTooLargeException();
+                out.write(buffer, 0, count);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static class TextFileTooLargeException extends IOException { }
+
+    private Response fileData(Map<String, String> params) {
+        String path = params.get("path");
+        File file;
+        try { file = resolveProjectFile(path); }
+        catch (IOException e) { return notFound(); }
+        if (!file.isFile()) return notFound();
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("path", path);
+        String mode = getEditMode(path);
+        if (mode != null) {
+            try {
+                data.put("kind", "text");
+                data.put("mode", mode);
+                data.put("content", readEditableText(file));
+            } catch (TextFileTooLargeException tooLarge) {
+                return reject(Response.Status.BAD_REQUEST, "Файл слишком большой для веб-редактора (максимум 4 МиБ). / File exceeds 4 MiB.");
+            } catch (IOException error) {
+                return reject(Response.Status.INTERNAL_ERROR, "Не удалось прочитать файл. / Cannot read file.");
+            }
+        } else {
+            data.put("kind", isImage(path) ? "image" : "unsupported");
+        }
+        return newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", JSON.toJson(data));
+    }
+
+    private static String parentDirectoryUrl(String path) {
+        int slash = path.lastIndexOf('/');
+        return slash < 0 ? "/" : "/?node=" + urlEncode(path.substring(0, slash)).replace("_", "%5F");
     }
 
     private Response cannotOpen(String relativePath) {
@@ -363,6 +419,7 @@ public class HttpServer extends NanoHTTPD {
                 "</style>\n" +
                 "</head>\n" +
                 "<body>\n" +
+                "<a href=\"" + escapeHtml(parentDirectoryUrl(relativePath)) + "\">← Файлы / Files</a>" +
                 "<div id=\"tip\"><center>Этот формат нельзя открыть как текст: " + escapeHtml(relativePath) +
                 "<br>Cannot open this format as text.</center></div>\n" +
                 "</body>\n" +
@@ -385,6 +442,7 @@ public class HttpServer extends NanoHTTPD {
                 "</style>\n" +
                 "</head>\n" +
                 "<body>\n" +
+                "<a href=\"" + escapeHtml(parentDirectoryUrl(relativePath)) + "\">← Файлы / Files</a>" +
                 "<img src=\"readImage?path=" + urlEncode(relativePath) + "\">\n" +
                 "</body>\n" +
                 "</html>";
@@ -481,6 +539,7 @@ public class HttpServer extends NanoHTTPD {
         String navigation = renderFileNavigation(node);
         if (navigation == null) return notFound();
         String source = new String(Files.readAllBytes(template.toPath()), StandardCharsets.UTF_8);
+        source = source.replace("__CSRF_TOKEN__", sessionToken);
         int slot = source.indexOf("__FILE_NAV__");
         if (slot < 0) return reject(Response.Status.INTERNAL_ERROR, "Invalid browser template");
         String html = source.substring(0, slot) + navigation + source.substring(slot + "__FILE_NAV__".length());
@@ -525,9 +584,11 @@ public class HttpServer extends NanoHTTPD {
             if (child.isDirectory()) {
                 appendFolderLink(entries, path, child.getName(), "▸");
             } else {
-                entries.append("<a class=\"entry\" href=\"/readFile?path=")
+                entries.append("<a class=\"entry\" data-file-url=\"/fileData?path=")
                         .append(escapeHtml(urlEncode(path)))
-                        .append("\" target=\"content\" onclick=\"try { parent.showEditor(); } catch (e) {}\">")
+                        .append("\" href=\"/readFile?path=")
+                        .append(escapeHtml(urlEncode(path)))
+                        .append("\">")
                         .append("<span class=\"icon\" aria-hidden=\"true\">•</span><span class=\"name\">")
                         .append(escapeHtml(child.getName())).append("</span></a>");
             }

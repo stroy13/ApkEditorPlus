@@ -223,7 +223,7 @@ public class HttpServerSecurityTest {
         assertTrue(index.contains("showEditor()"));
         assertTrue(index.contains("data-tree-url"));
         assertTrue(index.contains("id=\"sidebar\""));
-        assertFalse(index.contains("<iframe src=\"/filetree.htm"));
+        assertFalse(index.contains("<iframe"));
         String tree = body(request("/filetree.htm", "GET", cookie));
         assertTrue(index.contains("min-height: 48px"));
         assertFalse(tree.contains("tree.jquery.js"));
@@ -272,6 +272,26 @@ public class HttpServerSecurityTest {
         assertEquals(404, status(request("/filetree.htm?node=" + enc("../"), "GET", cookie)));
     }
 
+    @Test public void fileDataIsAuthenticatedBoundedAndKeepsUtf8Content() throws Exception {
+        String name = "тест & file.smali";
+        String text = ".class public Ltest;\r\n# Привет <script>\n";
+        Files.write(new File(project, name).toPath(), text.getBytes(StandardCharsets.UTF_8));
+        assertEquals(403, status(request("/fileData?path=" + enc(name), "GET", null)));
+        assertEquals(404, status(request("/fileData?path=" + enc("../outside.txt"), "GET", cookie)));
+        com.google.gson.JsonObject data = JsonParser.parseString(body(request("/fileData?path=" + enc(name), "GET", cookie))).getAsJsonObject();
+        assertEquals(name, data.get("path").getAsString());
+        assertEquals("text", data.get("kind").getAsString());
+        assertEquals("text", data.get("mode").getAsString());
+        assertEquals(text, data.get("content").getAsString());
+        File huge = new File(project, "large.smali");
+        try (java.io.RandomAccessFile output = new java.io.RandomAccessFile(huge, "rw")) {
+            output.setLength(HttpServer.MAX_EDIT_BYTES + 1L);
+        }
+        assertEquals(400, status(request("/fileData?path=large.smali", "GET", cookie)));
+        assertEquals(400, status(request("/readFile?path=large.smali", "GET", cookie)));
+        assertEquals(200, status(request("/listFiles", "GET", cookie)));
+    }
+
     @Test public void preservesContentAndEscapesFilenames() throws Exception {
         String name = "файл & \"quote\".txt";
         String text = "\n&amp; <script>привет</script>\r\n";
@@ -289,7 +309,7 @@ public class HttpServerSecurityTest {
         assertTrue(editor.contains("Your edits are still open"));
         String listing = body(request("/filetree.htm", "GET", cookie));
         assertTrue(listing.contains("/readFile?path=" + enc(name)));
-        assertTrue(listing.contains("target=\"content\""));
+        assertTrue(listing.contains("data-file-url=\"/fileData?path=" + enc(name) + "\""));
         assertTrue(listing.contains("&amp; &quot;quote&quot;.txt"));
         assertEquals(404, status(request("/filetree.htm?node=..", "GET", cookie)));
         assertTrue(body(request("/", "GET", cookie)).contains("data-tree-url"));

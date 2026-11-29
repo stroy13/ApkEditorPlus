@@ -1,10 +1,10 @@
-# APK Editor Plus v1.10.0.298
+# APK Editor Plus v1.10.0.299
 
 [![Сборка](https://github.com/stroy13/test_mod/actions/workflows/build.yml/badge.svg)](https://github.com/stroy13/test_mod/actions/workflows/build.yml)
 
 Полноценный форк Android-приложения **APK Editor Plus** (`ru.apkeditor.plus`)
 с собственными исправлениями и развитием кодовой базы. Актуальная версия —
-**298** / **1.10.0.298**, история изменений — в [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
+**299** / **1.10.0.299**, история изменений — в [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
 Проект собирается штатным Gradle: `:apkEditorPlus:assembleDebug` →
 `apkEditorPlus/build/outputs/apk/debug/apkEditorPlus-debug.apk`.
@@ -15,7 +15,7 @@
 | Параметр | Значение |
 |---|---|
 | Package / applicationId | `ru.apkeditor.plus` |
-| versionCode / versionName | `298` / `1.10.0.298` (см. [`docs/CHANGELOG.md`](docs/CHANGELOG.md)) |
+| versionCode / versionName | `299` / `1.10.0.299` (см. [`docs/CHANGELOG.md`](docs/CHANGELOG.md)) |
 | minSdk / targetSdk / compileSdk | 26 / 37 / 37 |
 | Gradle / AGP | 9.8.2 / 9.5.1 |
 | JDK | 17 |
@@ -152,7 +152,9 @@ applicationId уже давно `ru.apkeditor.plus`. Начиная с 186 мо�
 только доверенную сеть и не передавайте ссылку посторонним. Если подходящий сетевой
 адрес не найден, редактор доступен только на самом Android-устройстве. При переходе
 к другому проекту прежняя сессия теряет доступ. Остановить сервер можно в диалоге;
-один запрос сохранения ограничен 8 МиБ.
+веб-редактор открывает текстовые файлы размером до 4 МиБ, а один запрос
+сохранения ограничен 8 МиБ (из-за кодирования формы допустимый размер текста
+может быть меньше). При ошибке сохранения изменения остаются в редакторе.
 
 Редактор больших текстовых файлов, редактор строковых ресурсов и веб-редактор
 сохраняют изменения через временный файл и атомарную замену. Если файловая система не поддерживает такую замену или запись не удалась,
