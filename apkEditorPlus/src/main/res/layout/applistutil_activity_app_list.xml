@@ -13,7 +13,6 @@
     </FrameLayout>
     <LinearLayout android:gravity="center" android:layout_gravity="center" android:orientation="horizontal" android:id="@id/footer_layout" android:background="?labHeader" android:padding="4.0dip" android:focusable="true" android:focusableInTouchMode="true" android:layout_width="fill_parent" android:layout_height="wrap_content">
         <EditText android:enabled="false" android:textColor="?labText" android:ellipsize="end" android:layout_gravity="bottom" android:id="@id/et_keyword" android:layout_width="0.0dip" android:layout_height="40.0dip" android:layout_marginLeft="8.0dip" android:hint="@string/keyword_hint" android:singleLine="true" android:layout_weight="1.0" />
-        <Button android:enabled="false" android:id="@id/btn_search" android:layout_width="wrap_content" android:layout_height="40.0dip" android:layout_marginLeft="8.0dip" android:layout_marginBottom="1.1999817dip" android:text="@string/find" style="@style/button" />
         <Button android:id="@id/btn_close" android:layout_width="wrap_content" android:layout_height="40.0dip" android:layout_marginLeft="8.0dip" android:layout_marginBottom="1.1999817dip" android:text="@string/close" style="@style/button" />
     </LinearLayout>
     <LinearLayout android:orientation="vertical" android:id="@id/adViewLayout" android:layout_width="fill_parent" android:layout_height="wrap_content" />

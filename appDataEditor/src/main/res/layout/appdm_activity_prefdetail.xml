@@ -119,12 +119,6 @@
             android:layout_weight="1"
             android:inputType="text" />
 
-        <Button
-            android:id="@+id/button_search"
-            style="@style/button"
-            android:layout_width="96dip"
-            android:layout_height="40dip"
-            android:text="@string/appdm_search" />
 
         <Button
             android:id="@+id/button_close"

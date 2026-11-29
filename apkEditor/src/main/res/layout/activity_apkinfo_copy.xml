@@ -25,7 +25,6 @@
             <ListView android:id="@+id/string_list" android:focusable="false" android:fadingEdge="none" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_margin="4.0dip" android:listSelector="@drawable/list_selector" android:cacheColorHint="#00000000" android:groupIndicator="@null" android:divider="@null" android:layout_weight="1.0" />
             <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginBottom="4.0dip">
                 <com.gmail.heagoo.apkeditor.ac.EditTextWithTip android:id="@+id/keyword_edit" android:layout_width="0.0dip" android:layout_height="wrap_content" android:hint="@string/pls_input_keyword" android:maxLines="5" android:ems="10" android:layout_weight="1.0" />
-                <Button android:id="@+id/search_button" android:layout_width="wrap_content" android:layout_height="40.0dip" android:layout_marginLeft="4.0dip" android:layout_marginRight="4.0dip" android:text="@string/search" />
             </LinearLayout>
         </LinearLayout>
         <LinearLayout android:orientation="vertical" android:id="@+id/resource_layout" android:layout_width="fill_parent" android:layout_height="fill_parent">
@@ -83,9 +82,6 @@
                     <RelativeLayout android:id="@+id/menu_searchoptions" android:background="@drawable/selector_menu_light" android:layout_width="40.0dip" android:layout_height="fill_parent">
                         <ImageView android:id="@+id/imageview_text_check" android:layout_width="32.0dip" android:layout_height="32.0dip" android:src="@drawable/searchtxt_checked" android:layout_centerInParent="true" android:tint="?labText" />
                     </RelativeLayout>
-                    <RelativeLayout android:id="@+id/menu_search_res" android:background="@drawable/selector_menu_light" android:layout_width="48.0dip" android:layout_height="fill_parent" android:layout_marginRight="4.0dip">
-                        <ImageView android:layout_width="32.0dip" android:layout_height="32.0dip" android:src="@drawable/ic_search_big" android:layout_centerInParent="true" />
-                    </RelativeLayout>
                 </LinearLayout>
             </FrameLayout>
         </LinearLayout>
@@ -95,7 +91,6 @@
                 <TextView android:textColor="?labText" android:gravity="center" android:id="@+id/tv_not_support" android:background="?labSurfaceAlt" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="@string/manifest_edit_not_support" />
                 <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/layout_search_mf" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginBottom="4.0dip">
                     <com.gmail.heagoo.apkeditor.ac.EditTextWithTip android:id="@+id/mf_keyword" android:layout_width="0.0dip" android:layout_height="wrap_content" android:hint="@string/pls_input_keyword" android:maxLines="5" android:ems="10" android:layout_weight="1.0" />
-                    <Button android:id="@+id/btn_search_mf" android:layout_width="wrap_content" android:layout_height="40.0dip" android:layout_marginLeft="4.0dip" android:layout_marginRight="4.0dip" android:text="@string/search" />
                 </LinearLayout>
             </FrameLayout>
         </LinearLayout>

@@ -20,7 +20,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.AdapterView;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ListAdapter;
 import android.widget.ListView;
@@ -53,7 +52,6 @@ public class UserAppActivity extends CustomizedLangActivity implements AdapterVi
     private GroupAdapter popListAdapter;
     private PopupWindow popupWindow;
     private ProgressBar progressBar;
-    private Button searchBtn;
     private final List<AppInfo> displayApps = new ArrayList();
     private final int APPINFO_ID = 2;
     private final int BACKUP_ID = 3;
@@ -136,7 +134,6 @@ public class UserAppActivity extends CustomizedLangActivity implements AdapterVi
         }
         adapter.notifyDataSetChanged();
         this.keywordEdit.setEnabled(true);
-        this.searchBtn.setEnabled(true);
     }
 
     private int getOrderIndex(String strOrder) {
@@ -161,7 +158,6 @@ public class UserAppActivity extends CustomizedLangActivity implements AdapterVi
         this.appListView = (ListView) findViewById(R.id.application_list);
         initAppList();
         this.keywordEdit = (EditText) findViewById(R.id.et_keyword);
-        this.searchBtn = (Button) findViewById(R.id.btn_search);
         this.keywordEdit.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -173,12 +169,11 @@ public class UserAppActivity extends CustomizedLangActivity implements AdapterVi
 
             @Override
             public void afterTextChanged(Editable s) {
-                if (UserAppActivity.this.searchBtn.isEnabled()) {
+                if (UserAppActivity.this.keywordEdit.isEnabled()) {
                     UserAppActivity.this.searchApp();
                 }
             }
         });
-        this.searchBtn.setOnClickListener(this);
         findViewById(R.id.btn_close).setOnClickListener(this);
     }
 
@@ -273,8 +268,6 @@ public class UserAppActivity extends CustomizedLangActivity implements AdapterVi
             popListAdapter(v);
         } else if (id == R.id.btn_close) {
             finish();
-        } else if (id == R.id.btn_search) {
-            searchApp();
         }
     }
 

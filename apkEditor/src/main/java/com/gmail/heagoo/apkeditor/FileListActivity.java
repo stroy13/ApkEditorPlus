@@ -21,7 +21,6 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.ListAdapter;
@@ -52,7 +51,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 
-public class FileListActivity extends CustomizedLangActivity implements IListEventListener, IListItemProducer, EditModeDialog.IEditModeSelected, View.OnClickListener {
+public class FileListActivity extends CustomizedLangActivity implements IListEventListener, IListItemProducer, EditModeDialog.IEditModeSelected {
     private static final String LAST_DIR_KEY = "apkDirectory";
     private FolderListWrapper foderWrapper;
     private boolean isDarkTheme;
@@ -183,8 +182,15 @@ public class FileListActivity extends CustomizedLangActivity implements IListEve
             public void afterTextChanged(android.text.Editable s) { }
         });
         this.foderWrapper.getAdapter().setFilter(search.getText().toString());
-        Button searchBtn = (Button) findViewById(R.id.search_button);
-        searchBtn.setOnClickListener(this);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        search.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return false;
+            if (!view.getText().toString().trim().isEmpty()) {
+                recursiveSearchStarted = true;
+                startRecursiveSearch();
+            }
+            return true;
+        });
     }
 
     private void updateDirectoryStatus() {
@@ -464,14 +470,6 @@ public class FileListActivity extends CustomizedLangActivity implements IListEve
         ActivityUtil.attachParam(intent, "Keyword", keyword);
         ActivityUtil.attachParam(intent, "Path", currentFolder);
         startActivity(intent);
-    }
-
-    @Override
-    public void onClick(View v) {
-        if (v.getId() == R.id.search_button) {
-            this.recursiveSearchStarted = true;
-            startRecursiveSearch();
-        }
     }
 
     class ApkParseThread extends Thread {

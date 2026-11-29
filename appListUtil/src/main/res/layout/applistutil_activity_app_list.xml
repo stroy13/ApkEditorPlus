@@ -94,15 +94,6 @@
             android:singleLine="true"
             android:textColor="?labText" />
 
-        <Button
-            android:id="@+id/btn_search"
-            style="@style/button"
-            android:layout_width="wrap_content"
-            android:layout_height="40.0dip"
-            android:layout_marginLeft="8.0dip"
-            android:layout_marginBottom="1.2dip"
-            android:enabled="false"
-            android:text="@string/find" />
 
         <Button
             android:id="@+id/btn_close"

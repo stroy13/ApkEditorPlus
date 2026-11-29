@@ -12,7 +12,6 @@ import android.text.TextWatcher;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.Window;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -72,9 +71,6 @@ public class PrefDetailActivity extends CustomizedLangActivity implements ITable
     private PaddingTable paddingTable;
 
     private MyHandler handler = new MyHandler(this);
-
-    // Search button
-    private Button searchBtn;
 
     private int themeId;
     private boolean isDark;
@@ -186,10 +182,6 @@ public class PrefDetailActivity extends CustomizedLangActivity implements ITable
         // Close Button
         this.findViewById(R.id.button_close).setOnClickListener(this);
 
-        // Search button
-        this.searchBtn = (Button) this.findViewById(R.id.button_search);
-        searchBtn.setVisibility(View.GONE);
-        searchBtn.setOnClickListener(this);
         EditText keywordEdit = (EditText) this.findViewById(R.id.tv_keyword);
         keywordEdit.addTextChangedListener(new TextWatcher() {
             @Override
@@ -274,8 +266,9 @@ public class PrefDetailActivity extends CustomizedLangActivity implements ITable
         paddingTable.drawTable();
         // Show the result
         scrollView.setVisibility(View.VISIBLE);
-        searchBtn.setVisibility(View.VISIBLE);
         progressBar.setVisibility(View.GONE);
+        String keyword = ((EditText) findViewById(R.id.tv_keyword)).getText().toString().trim();
+        if (!keyword.isEmpty()) filterTable(keyword, false);
     }
 
     @Override
@@ -353,8 +346,6 @@ public class PrefDetailActivity extends CustomizedLangActivity implements ITable
         int id = v.getId();
         if (id == R.id.button_close) {
             this.finish();
-        } else if (id == R.id.button_search) {
-            doSearch();
         } else if (id == R.id.btn_raw_file) {
             // Open the editor
             Intent intent = new Intent(this,
@@ -369,11 +360,6 @@ public class PrefDetailActivity extends CustomizedLangActivity implements ITable
             intent.putExtras(bundle);
             this.startActivityForResult(intent, 1000);
         }
-    }
-
-    private void doSearch() {
-        EditText et = (EditText) this.findViewById(R.id.tv_keyword);
-        filterTable(et.getText().toString().trim(), true);
     }
 
     private void filterTable(String keyword, boolean showEmptyWarning) {

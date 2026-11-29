@@ -51,7 +51,6 @@ public class EditorActivity extends CustomizedLangActivity implements View.OnCli
     private EditorStatusBar editorStatus;
     private LinearLayout editorView;
     private String filePath;
-    private ImageButton findButton;
     private EditText findText;
     private int fontSize;
     private boolean isRootMode;
@@ -219,7 +218,6 @@ public class EditorActivity extends CustomizedLangActivity implements View.OnCli
         this.documentListDrawer = (SlidingDrawer) findViewById(R.id.sliding_drawer);
         this.findText = (EditText) findViewById(R.id.findEdit);
         this.replaceText = (EditText) findViewById(R.id.replaceEdit);
-        this.findButton = (ImageButton) findViewById(R.id.findBtn);
         this.replaceButton = (ImageButton) findViewById(R.id.replaceBtn);
         this.openFindButton = (ImageView) findViewById(R.id.openFindBtn);
         this.toggleIgnoreCase = (ToggleButton) findViewById(R.id.checkBoxIgnoreCase);
@@ -240,7 +238,6 @@ public class EditorActivity extends CustomizedLangActivity implements View.OnCli
             syntaxHighlight(0, strContent.length(), true);
         }
         this.openFindButton.setOnClickListener(this);
-        this.findButton.setOnClickListener(this);
         this.replaceButton.setOnClickListener(this);
         this.saveFileButton.setOnClickListener(this);
         this.configButton.setOnClickListener(this);
@@ -325,6 +322,26 @@ public class EditorActivity extends CustomizedLangActivity implements View.OnCli
                 EditorActivity.this.updateReplaceState();
                 return false;
             }
+        });
+        android.widget.CompoundButton.OnCheckedChangeListener updateSearchOptions = (button, checked) -> {
+            if (findText.length() > 0) {
+                executeFindWrapAction(false);
+                findText.requestFocus();
+            }
+        };
+        this.toggleIgnoreCase.setOnCheckedChangeListener(updateSearchOptions);
+        if (this.toggleRegularExpression != null) {
+            this.toggleRegularExpression.setOnCheckedChangeListener(updateSearchOptions);
+        }
+        // Live search finds the first match while typing. The keyboard's
+        // Search action remains available for moving to the next match.
+        this.findText.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                executeFindWrapAction(true);
+                findText.requestFocus();
+                return true;
+            }
+            return false;
         });
         this.findText.addTextChangedListener(new TextWatcher() {
             @Override
@@ -471,10 +488,6 @@ public class EditorActivity extends CustomizedLangActivity implements View.OnCli
         }
         if (id == R.id.openFindBtn) {
             openFindDialog();
-            return;
-        }
-        if (id == R.id.findBtn) {
-            executeFindWrapAction(true);
             return;
         }
         if (id == R.id.replaceBtn) {

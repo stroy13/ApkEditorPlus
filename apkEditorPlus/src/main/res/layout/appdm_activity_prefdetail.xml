@@ -18,7 +18,6 @@
     </ScrollView>
     <LinearLayout android:gravity="center" android:layout_gravity="center" android:orientation="horizontal" android:id="@id/footer_layout" android:background="?labHeader" android:padding="4.0dip" android:focusable="true" android:focusableInTouchMode="true" android:layout_width="fill_parent" android:layout_height="wrap_content">
         <EditText android:id="@id/tv_keyword" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0" android:inputType="text" />
-        <Button android:id="@id/button_search" android:layout_width="96.0dip" android:layout_height="40.0dip" android:text="@string/appdm_search" style="@style/button" />
         <Button android:layout_gravity="center" android:id="@id/button_close" android:layout_width="96.0dip" android:layout_height="40.0dip" android:text="@string/close" style="@style/button" />
     </LinearLayout>
     <LinearLayout android:orientation="horizontal" android:id="@id/adViewLayout" android:layout_width="fill_parent" android:layout_height="wrap_content" />

@@ -9,7 +9,6 @@ import android.text.TextWatcher;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.View;
-import android.view.View.OnClickListener;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AdapterView;
 import android.widget.AdapterView.OnItemClickListener;
@@ -17,7 +16,6 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.Toast;
 
 import com.gmail.heagoo.common.CustomizedLangActivity;
 import com.gmail.heagoo.util.applist.R;
@@ -40,7 +38,6 @@ public abstract class BaseAppActivity extends CustomizedLangActivity implements
 
     // Search support
     private EditText keyworkEdit;
-    private Button findBtn;
     private String lastSearchKeyword = "";
 
     @Override
@@ -88,24 +85,6 @@ public abstract class BaseAppActivity extends CustomizedLangActivity implements
             }
         });
 
-        // Find button
-        this.findBtn = (Button) this.findViewById(R.id.btn_search);
-        findBtn.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                String keyword = keyworkEdit.getText().toString();
-                keyword = keyword.trim();
-
-                // Keyword cannot be empty
-                if (lastSearchKeyword.equals("") && keyword.equals("")) {
-                    Toast.makeText(BaseAppActivity.this,
-                                    R.string.keyword_cannot_empty, Toast.LENGTH_SHORT)
-                            .show();
-                }
-
-                searchKeyword(keyword);
-            }
-        });
     }
 
     // To find all the matched apps
@@ -220,7 +199,6 @@ public abstract class BaseAppActivity extends CustomizedLangActivity implements
             @Override
             public void run() {
                 keyworkEdit.setEnabled(true);
-                findBtn.setEnabled(true);
 
                 searchLayout.setVisibility(View.GONE);
                 appListView.requestFocus();

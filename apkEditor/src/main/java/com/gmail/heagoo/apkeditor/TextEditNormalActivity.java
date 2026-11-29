@@ -71,7 +71,6 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
     private EditorStatusBar editorStatus;
     private LinearLayout editorView;
     private boolean enableSyntaxHighlight;
-    private ImageButton findButton;
     private EditText findText;
     private int fontSize;
     private ImageButton goButton;
@@ -269,7 +268,6 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
         this.documentListDrawer = (SlidingDrawer) findViewById(R.id.sliding_drawer);
         this.findText = (EditText) findViewById(R.id.findEdit);
         this.replaceText = (EditText) findViewById(R.id.replaceEdit);
-        this.findButton = (ImageButton) findViewById(R.id.findBtn);
         this.replaceButton = (ImageButton) findViewById(R.id.replaceBtn);
         this.replaceAllButton = (ImageButton) findViewById(R.id.replaceAllBtn);
         this.openFindButton = (ImageView) findViewById(R.id.openFindBtn);
@@ -290,7 +288,6 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
         this.fontSize = SettingEditorActivity.getFontSize((Context) this);
         changeFontSize(this.fontSize);
         this.openFindButton.setOnClickListener(this);
-        this.findButton.setOnClickListener(this);
         this.replaceButton.setOnClickListener(this);
         this.replaceAllButton.setOnClickListener(this);
         this.saveFileButton.setOnClickListener(this);
@@ -354,6 +351,26 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
                 TextEditNormalActivity.this.updateReplaceState();
                 return false;
             }
+        });
+        android.widget.CompoundButton.OnCheckedChangeListener updateSearchOptions = (button, checked) -> {
+            if (findText.length() > 0) {
+                executeFindWrapAction(false);
+                findText.requestFocus();
+            }
+        };
+        this.toggleIgnoreCase.setOnCheckedChangeListener(updateSearchOptions);
+        if (this.toggleRegularExpression != null) {
+            this.toggleRegularExpression.setOnCheckedChangeListener(updateSearchOptions);
+        }
+        // Live search finds the first match while typing. The keyboard's
+        // Search action remains available for moving to the next match.
+        this.findText.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                executeFindWrapAction(true);
+                findText.requestFocus();
+                return true;
+            }
+            return false;
         });
         this.findText.addTextChangedListener(new TextWatcher() {
             @Override
@@ -653,10 +670,6 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
         }
         if (id == R.id.openFindBtn) {
             openFindDialog();
-            return;
-        }
-        if (id == R.id.findBtn) {
-            executeFindWrapAction(true);
             return;
         }
         if (id == R.id.replaceBtn) {
