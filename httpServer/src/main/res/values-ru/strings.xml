@@ -12,5 +12,5 @@
     <string name="web_server_copy_report">Скопировать отчёт</string>
     <string name="web_server_notification_channel">Сервер веб-редактора</string>
     <string name="web_server_notification_title">Веб-редактор работает</string>
-    <string name="web_server_notification_text">Остановите сервер в APK Editor Plus, когда закончите работу.</string>
+    <string name="web_server_notification_text">Нажмите кнопку ниже, чтобы остановить сервер.</string>
 </resources>

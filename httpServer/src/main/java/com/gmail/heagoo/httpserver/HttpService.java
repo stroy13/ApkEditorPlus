@@ -4,6 +4,7 @@ import android.app.Service;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.content.Intent;
@@ -18,6 +19,7 @@ public class HttpService extends Service {
     private String projectDirectory;
 
     private static final String CHANNEL = "web_editor_server";
+    private static final String ACTION_STOP = "com.gmail.heagoo.httpserver.STOP_WEB_SERVER";
     private static final int NOTIFICATION_ID = 42031;
     private boolean foregroundStarted;
     private HttpServer httpServer = null;
@@ -33,6 +35,11 @@ public class HttpService extends Service {
         // When the service is restarted, intent = null
         if (intent == null) {
             stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        if (ACTION_STOP.equals(intent.getAction())) {
+            stopRunningServer();
+            stopSelf();
             return START_NOT_STICKY;
         }
         try {
@@ -63,6 +70,9 @@ public class HttpService extends Service {
                 getString(R.string.web_server_notification_channel), NotificationManager.IMPORTANCE_LOW);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         notifications.createNotificationChannel(channel);
+        Intent stopIntent = new Intent(this, HttpService.class).setAction(ACTION_STOP);
+        PendingIntent stopAction = PendingIntent.getService(this, 0, stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_web_server_notification)
                 .setContentTitle(getString(R.string.web_server_notification_title))
@@ -70,6 +80,7 @@ public class HttpService extends Service {
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOngoing(true)
                 .setCategory(Notification.CATEGORY_SERVICE)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.web_server_stop), stopAction)
                 .build();
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
@@ -82,9 +93,7 @@ public class HttpService extends Service {
     // Android 15+ may limit data-sync services running in the background.
     @Override
     public void onTimeout(int startId, int foregroundServiceType) {
-        if (httpServer != null) { httpServer.stop(); httpServer = null; }
-        foregroundStarted = false;
-        stopForeground(true);
+        stopRunningServer();
         stopSelf(startId);
     }
 
@@ -117,21 +126,23 @@ public class HttpService extends Service {
         }
     }
 
+    private void stopRunningServer() {
+        HttpServer server = httpServer;
+        httpServer = null;
+        if (server != null) server.stop();
+        if (foregroundStarted) stopForeground(true);
+        foregroundStarted = false;
+    }
+
     @Override
     public void onDestroy() {
-        if (httpServer != null) {
-            if (httpServer.isAlive()) {
-                httpServer.stop();
-            }
-        }
+        stopRunningServer();
         super.onDestroy();
     }
 
     public class HttpServiceBinder extends Binder {
         public void stopServer() {
-            if (httpServer != null) { httpServer.stop(); httpServer = null; }
-            foregroundStarted = false;
-            stopForeground(true);
+            stopRunningServer();
             stopSelf();
         }
 

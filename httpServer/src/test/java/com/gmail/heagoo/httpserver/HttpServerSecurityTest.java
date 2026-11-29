@@ -469,6 +469,12 @@ public class HttpServerSecurityTest {
         assertTrue(service.contains("FOREGROUND_SERVICE_TYPE_DATA_SYNC"));
         assertTrue(service.contains("public void onTimeout(int startId, int foregroundServiceType)"));
         assertTrue(service.contains("stopForeground(true)"));
+        assertTrue(service.contains("PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE"));
+        assertTrue(service.contains("new Intent(this, HttpService.class).setAction(ACTION_STOP)"));
+        assertTrue(service.contains(".addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.web_server_stop), stopAction)"));
+        assertTrue(service.contains("if (ACTION_STOP.equals(intent.getAction()))"));
+        assertTrue(service.contains("stopRunningServer();"));
+        assertTrue(manager.contains("if (binder.getURL() == null)"));
         assertTrue(manifest.contains("android:name=\"com.gmail.heagoo.httpserver.HttpService\" android:exported=\"false\" android:foregroundServiceType=\"dataSync\""));
     }
 
