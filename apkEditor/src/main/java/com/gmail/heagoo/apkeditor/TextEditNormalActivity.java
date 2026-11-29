@@ -57,6 +57,13 @@ import java.util.regex.Pattern;
 
 public class TextEditNormalActivity extends TextEditBase implements View.OnClickListener, TextSelectionListener {
     private AsyncSyntaxController asyncSyntax;
+    private SearchLineHighlight searchLineHighlight;
+    private final Runnable clearSearchLineHighlight = () -> {
+        if (this.textEditor != null && this.searchLineHighlight != null) {
+            this.textEditor.getText().removeSpan(this.searchLineHighlight);
+            this.searchLineHighlight = null;
+        }
+    };
     private boolean autoTextChange;
     private ImageView copyButton;
     private int curStartLine;
@@ -468,6 +475,18 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
                 charIndex += lines[i].length() + 1;
             }
             this.textEditor.setSelection(charIndex);
+            if (this.highlightSearchResult) {
+                this.mHandler.removeCallbacks(this.clearSearchLineHighlight);
+                this.clearSearchLineHighlight.run();
+                Editable buffer = this.textEditor.getText();
+                int end = charIndex;
+                while (end < buffer.length() && buffer.charAt(end) != '\n') end++;
+                if (end > charIndex) {
+                    this.searchLineHighlight = new SearchLineHighlight(this);
+                    buffer.setSpan(this.searchLineHighlight, charIndex, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    this.mHandler.postDelayed(this.clearSearchLineHighlight, SearchLineHighlight.DURATION_MS);
+                }
+            }
             this.textEditor.requestFocus();
             hideInputMethod();
             this.curStartLine = -1;
@@ -518,6 +537,8 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
     }
 
     protected void onDestroy() {
+        this.mHandler.removeCallbacks(this.clearSearchLineHighlight);
+        this.clearSearchLineHighlight.run();
         if (this.asyncSyntax != null) {
             this.asyncSyntax.close();
         }
@@ -1206,6 +1227,7 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
 
     private class TextLoader extends AsyncTask<Void, Integer, Boolean> {
         private String curFilePath;
+        private int resolvedStartLine;
         private boolean htmlAvailable;
         private boolean loadSucceed;
         private IOException loadError;
@@ -1217,7 +1239,8 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
         @Override
         protected void onPreExecute() {
             this.curFilePath = TextEditNormalActivity.this.fileList.get(TextEditNormalActivity.this.curFileIndex);
-            TextEditNormalActivity.this.curStartLine = TextEditNormalActivity.this.startLineList.get(TextEditNormalActivity.this.curFileIndex).intValue();
+            this.resolvedStartLine = TextEditNormalActivity.this.startLineList.get(TextEditNormalActivity.this.curFileIndex).intValue();
+            TextEditNormalActivity.this.curStartLine = this.resolvedStartLine;
             this.syntaxFileName = TextEditNormalActivity.this.syntaxFileList.get(TextEditNormalActivity.this.curFileIndex);
             TextEditNormalActivity.this.setCurrentFilePath(this.curFilePath);
             TextEditNormalActivity.this.editorStatus.setFileName(TextEditNormalActivity.this.getDisplayName(this.curFilePath));
@@ -1248,6 +1271,10 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
                 } else {
                     document.load(TextEditNormalActivity.this, this.curFilePath, R.string.error_file_too_big);
                 }
+                if (TextEditNormalActivity.this.highlightSearchResult && this.resolvedStartLine <= 0) {
+                    this.resolvedStartLine = SearchTarget.firstLine(document.getText(),
+                            TextEditNormalActivity.this.searchString, TextEditNormalActivity.this.searchCaseSensitive);
+                }
                 TextEditNormalActivity.this.curDocument = document;
                 this.loadSucceed = true;
             } catch (IOException e) {
@@ -1261,7 +1288,10 @@ public class TextEditNormalActivity extends TextEditBase implements View.OnClick
         @Override
         public void onPostExecute(Boolean result) {
             if (this.loadSucceed) {
+                TextEditNormalActivity.this.curStartLine = this.resolvedStartLine;
                 TextEditNormalActivity.this.textLoaded = true;
+                TextEditNormalActivity.this.mHandler.removeCallbacks(TextEditNormalActivity.this.clearSearchLineHighlight);
+                TextEditNormalActivity.this.clearSearchLineHighlight.run();
                 TextEditNormalActivity.this.textEditor.removeTextChangedListener(TextEditNormalActivity.this.textWatcher);
                 String strContent = TextEditNormalActivity.this.curDocument.getText();
                 TextEditNormalActivity.this.textEditor.setText(strContent);

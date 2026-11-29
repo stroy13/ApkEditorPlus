@@ -143,6 +143,10 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
     public void updateLineCount() {
         if (this.curStartLine > 0) {
             this.textEditor.selectItem(this.curStartLine - 1);
+            if (this.highlightSearchResult) {
+                this.editorStatus.setPosition(this.curStartLine, 1);
+                this.textEditor.showSearchHighlight(this.curStartLine - 1);
+            }
         }
     }
 
@@ -846,6 +850,7 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
 
     private class TextLoader extends AsyncTask<Void, Integer, Boolean> {
         private String curFilePath;
+        private int resolvedStartLine;
         private boolean htmlAvailable;
         private List<String> loadedLines;
         private boolean loadSucceed;
@@ -860,7 +865,8 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
         @Override
         protected void onPreExecute() {
             this.curFilePath = TextEditBigActivity.this.fileList.get(TextEditBigActivity.this.curFileIndex);
-            TextEditBigActivity.this.curStartLine = TextEditBigActivity.this.startLineList.get(TextEditBigActivity.this.curFileIndex).intValue();
+            this.resolvedStartLine = TextEditBigActivity.this.startLineList.get(TextEditBigActivity.this.curFileIndex).intValue();
+            TextEditBigActivity.this.curStartLine = this.resolvedStartLine;
             this.syntaxFileName = TextEditBigActivity.this.syntaxFileList.get(TextEditBigActivity.this.curFileIndex);
             showFileInfo();
         }
@@ -895,6 +901,10 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
                 // Split off the UI thread. Large-file mode must not spend the
                 // first frame running a regex over the complete document.
                 this.loadedLines = TextEditBigListHelper.splitLines(document.getText());
+                if (TextEditBigActivity.this.highlightSearchResult && this.resolvedStartLine <= 0) {
+                    this.resolvedStartLine = SearchTarget.firstLine(this.loadedLines,
+                            TextEditBigActivity.this.searchString, TextEditBigActivity.this.searchCaseSensitive);
+                }
                 document.discardLoadedText();
                 this.loadedDocument = document;
                 this.loadSucceed = true;
@@ -919,6 +929,7 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
                 return;
             }
             if (this.loadSucceed) {
+                TextEditBigActivity.this.curStartLine = this.resolvedStartLine;
                 if (TextEditBigActivity.this.unsavedFilePath != null) {
                     new File(TextEditBigActivity.this.unsavedFilePath).delete();
                     TextEditBigActivity.this.unsavedFilePath = null;

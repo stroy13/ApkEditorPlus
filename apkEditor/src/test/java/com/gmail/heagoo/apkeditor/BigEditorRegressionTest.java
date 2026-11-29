@@ -72,6 +72,27 @@ public class BigEditorRegressionTest {
     }
 
     @Test
+    public void openingSearchResultsTemporarilyMarksTheTargetInBothEditors() throws Exception {
+        String search = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/SearchTextDialog.java");
+        String adapter = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/MatchedTextListAdapter.java");
+        assertTrue(search.contains("\"highlightSearchResult\", true"));
+        assertTrue(adapter.contains("\"highlightSearchResult\", true"));
+        assertTrue(search.contains("\"searchCaseSensitive\", this.caseSensitive"));
+        assertTrue(adapter.contains("\"searchCaseSensitive\", this.caseSensitive"));
+        String big = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/TextEditBigActivity.java");
+        String normal = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/TextEditNormalActivity.java");
+        assertTrue(big.contains("SearchTarget.firstLine(this.loadedLines"));
+        assertTrue(normal.contains("SearchTarget.firstLine(document.getText()"));
+        assertTrue(big.contains("showSearchHighlight(this.curStartLine - 1)"));
+        assertTrue(normal.contains("buffer.setSpan(this.searchLineHighlight"));
+        assertTrue(normal.contains("removeCallbacks(this.clearSearchLineHighlight)"));
+        String rows = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/TextEditBigListAdapter.java");
+        assertTrue(rows.contains("position == this.searchHighlightedLine"));
+        assertTrue(rows.contains("postDelayed(this.clearSearchHighlight, SearchLineHighlight.DURATION_MS)"));
+        assertTrue(rows.contains("this.searchHighlightedLine = -1"));
+    }
+
+    @Test
     public void bigEditorToastIsShortInEachAvailableLocale() throws Exception {
         for (String locale : new String[]{"values", "values-ru", "values-zh", "values-vi", "values-hu", "values-es", "values-de"}) {
             String xml = source("apkEditor/src/main/res/" + locale + "/strings.xml");
