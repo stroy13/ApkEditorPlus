@@ -1,20 +1,20 @@
 package com.gmail.heagoo.httpserver;
 
-import com.gmail.heagoo.common.IOUtils;
+import com.gmail.heagoo.common.FileUtil;
 import com.gmail.heagoo.common.TextFileReader;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Base64;
+import com.google.gson.Gson;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.reflect.Field;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
-import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,80 +30,109 @@ public class HttpServer extends NanoHTTPD {
             "/readImage",
             "/saveFile"
     };
+    private final String bindAddress;
     private String httpDirectory;
     private String projectDirectory;
     private String editorTemplate = null;
+    private volatile String sessionToken = randomToken();
+    private static final Gson JSON = new Gson();
+    private static final long MAX_REQUEST_BYTES = 8 * 1024 * 1024;
+
+    private static String randomToken() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        StringBuilder out = new StringBuilder();
+        for (byte b : bytes) out.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+        return out.toString();
+    }
+
+    private boolean tokenEquals(String candidate) {
+        return candidate != null && MessageDigest.isEqual(sessionToken.getBytes(StandardCharsets.UTF_8),
+                candidate.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private boolean authorized(Map<String, String> headers) {
+        String cookie = headers.get("cookie");
+        if (cookie == null) return false;
+        for (String part : cookie.split(";")) {
+            String value = part.trim();
+            if (value.startsWith("apkeditor_session=") && tokenEquals(value.substring(18))) return true;
+        }
+        return false;
+    }
+
+    private boolean validHost(String host) {
+        return (bindAddress + ":" + getListeningPort()).equals(host);
+    }
+
+    private Response reject(Response.Status status, String message) {
+        Response response = newFixedLengthResponse(status, "text/plain; charset=utf-8", message);
+        response.addHeader("Cache-Control", "no-store");
+        return response;
+    }
 
     public HttpServer(String httpDirectory, String projectDirectory) {
-        super(DEFAULT_PORT);
+        this(httpDirectory, projectDirectory, DEFAULT_PORT);
+    }
+
+    HttpServer(String httpDirectory, String projectDirectory, int port) {
+        this(httpDirectory, projectDirectory, port, "127.0.0.1");
+    }
+
+    HttpServer(String httpDirectory, String projectDirectory, int port, String bindAddress) {
+        super(bindAddress, port);
+        this.bindAddress = bindAddress;
         this.httpDirectory = httpDirectory;
         this.projectDirectory = projectDirectory;
     }
 
-    private static InetAddress getLocalHostLANAddress() throws UnknownHostException {
-        try {
-            InetAddress candidateAddress = null;
-            // 遍历所有的网络接口
-            for (Enumeration ifaces = NetworkInterface.getNetworkInterfaces(); ifaces.hasMoreElements(); ) {
-                NetworkInterface iface = (NetworkInterface) ifaces.nextElement();
-                // 在所有的接口下再遍历IP
-                for (Enumeration inetAddrs = iface.getInetAddresses(); inetAddrs.hasMoreElements(); ) {
-                    InetAddress inetAddr = (InetAddress) inetAddrs.nextElement();
-                    if (!inetAddr.isLoopbackAddress()) {// 排除loopback类型地址
-                        if (inetAddr.isSiteLocalAddress()) {
-                            // 如果是site-local地址，就是它了
-                            return inetAddr;
-                        } else if (candidateAddress == null) {
-                            // site-local类型的地址未被发现，先记录候选地址
-                            candidateAddress = inetAddr;
-                        }
-                    }
-                }
-            }
-            if (candidateAddress != null) {
-                return candidateAddress;
-            }
-            // 如果没有发现 non-loopback地址.只能用最次选的方案
-            InetAddress jdkSuppliedAddress = InetAddress.getLocalHost();
-            if (jdkSuppliedAddress == null) {
-                throw new UnknownHostException("The JDK InetAddress.getLocalHost() method unexpectedly returned null.");
-            }
-            return jdkSuppliedAddress;
-        } catch (Exception e) {
-            UnknownHostException unknownHostException = new UnknownHostException(
-                    "Failed to determine LAN address: " + e);
-            unknownHostException.initCause(e);
-            throw unknownHostException;
-        }
-    }
-
-    public void tryStart(int portDelta) throws IOException {
-        Class<?> clz = NanoHTTPD.class;
-        try {
-            Field nameField = clz.getDeclaredField("myPort");
-            nameField.setAccessible(true);
-            nameField.set(this, DEFAULT_PORT + portDelta);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-
-        super.start();
-    }
-
     @Override
-    public Response serve(IHTTPSession session) {
+    public synchronized Response serve(IHTTPSession session) {
+        Response response = handle(session);
+        response.addHeader("Cache-Control", "no-store");
+        response.addHeader("Referrer-Policy", "no-referrer");
+        response.addHeader("X-Content-Type-Options", "nosniff");
+        return response;
+    }
+
+    private Response handle(IHTTPSession session) {
         String uri = session.getUri();
         Map<String, String> headers = session.getHeaders();
-
-        //接收不到post参数的问题，              http://blog.csdn.net/obguy/article/details/53841559
-        try {
-            session.parseBody(new HashMap<String, String>());
-        } catch (Exception ignored) {
+        String host = headers.get("host");
+        if (!validHost(host)) return reject(Response.Status.FORBIDDEN, "Invalid host");
+        if (session.getMethod() == Method.GET && "/".equals(uri)
+                && tokenEquals(session.getParms().get("token"))) {
+            Response response = newFixedLengthResponse(Response.Status.REDIRECT, "text/plain", "Opening editor");
+            response.addHeader("Location", "/");
+            response.addHeader("Set-Cookie", "apkeditor_session=" + sessionToken + "; HttpOnly; SameSite=Strict; Path=/");
+            response.addHeader("Cache-Control", "no-store");
+            response.addHeader("Referrer-Policy", "no-referrer");
+            return response;
+        }
+        if (!authorized(headers)) return reject(Response.Status.FORBIDDEN, "Authorization required");
+        if ("/saveFile".equals(uri)) {
+            if (session.getMethod() != Method.POST) return reject(Response.Status.METHOD_NOT_ALLOWED, "POST required");
+            if (!("http://" + host).equals(headers.get("origin"))
+                    || !tokenEquals(headers.get("x-apkeditor-csrf"))) {
+                return reject(Response.Status.FORBIDDEN, "Invalid request origin or token");
+            }
+            if (headers.containsKey("transfer-encoding") || headers.get("content-type") == null
+                    || !headers.get("content-type").toLowerCase(java.util.Locale.ROOT)
+                            .split(";", 2)[0].trim().equals("application/x-www-form-urlencoded")) {
+                return reject(Response.Status.BAD_REQUEST, "Invalid content type");
+            }
+            try {
+                long length = Long.parseLong(headers.get("content-length"));
+                if (length < 0 || length > MAX_REQUEST_BYTES) return reject(Response.Status.BAD_REQUEST, "Request too large");
+                session.parseBody(new HashMap<String, String>());
+            } catch (Exception e) {
+                return reject(Response.Status.BAD_REQUEST, "Invalid request body");
+            }
+        } else if (session.getMethod() != Method.GET) {
+            return reject(Response.Status.METHOD_NOT_ALLOWED, "GET required");
         }
         Map<String, String> parms = session.getParms();
         try {
-            LogUtil.d(TAG, uri);
-
             if (isDynamicUri(uri)) {
                 switch (uri) {
                     case "/listFiles":
@@ -124,7 +153,12 @@ public class HttpServer extends NanoHTTPD {
                 }
 
                 File file = new File(filePath);
-                if (file != null && file.exists()) {
+                if ("/filetree.htm".equals(uri) && file.isFile()) {
+                    String html = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)
+                            .replace("\"readFile?path=\" + node.id", "\"readFile?path=\" + encodeURIComponent(node.id)");
+                    return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html);
+                }
+                if (file.isFile()) {
                     LogUtil.d(TAG, "file path = " + file.getAbsolutePath());
 
                     //Mine Type: image/jpg, video/mp4, etc
@@ -157,16 +191,11 @@ public class HttpServer extends NanoHTTPD {
                 return notFound();
             }
             if (file.isFile() && file.exists()) {
-                FileOutputStream fos = null;
                 try {
-                    fos = new FileOutputStream(file);
-                    fos.write(content.getBytes());
-                    fos.close();
-                    return newFixedLengthResponse(Response.Status.OK, "text/html", "OK");
+                    FileUtil.writeToFile(file.getPath(), content.getBytes(StandardCharsets.UTF_8));
+                    return newFixedLengthResponse(Response.Status.OK, "text/plain; charset=utf-8", "OK");
                 } catch (IOException e) {
-                    e.printStackTrace();
-                } finally {
-                    IOUtils.closeQuietly(fos);
+                    return reject(Response.Status.INTERNAL_ERROR, "Save failed");
                 }
             }
         }
@@ -223,13 +252,18 @@ public class HttpServer extends NanoHTTPD {
                 initEditorTemplate();
             }
             try {
-                TextFileReader reader = new TextFileReader(file.getPath());
-                String content = reader.getContents();
-                content = content.replace("<", "&lt;");
-                String html = editorTemplate.replace("__MODE__", editMode);
-                html = html.replace("__PATH__", relativePath);
-                html = html.replace("__CONTENT__", content);
-                return newFixedLengthResponse(Response.Status.OK, "text/html", html);
+                String content = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+                // Base64 avoids HTML parser entity/newline transformations and script injection.
+                String encoded = Base64.getEncoder().encodeToString(content.getBytes(StandardCharsets.UTF_8));
+                String html = editorTemplate.replace("__MODE__", editMode)
+                        .replace("__CONTENT__", "")
+                        .replace("var editor = ace.edit(\"editor\");", "var editor = ace.edit(\"editor\");\n"
+                                + "editor.session.setValue(new TextDecoder('utf-8').decode(Uint8Array.from(atob('" + encoded + "'), c => c.charCodeAt(0))));")
+                        .replace("type: \"POST\",", "type: \"POST\", headers: {'X-Apkeditor-Csrf': '" + sessionToken + "'},")
+                        .replace("error: function(result)\n          {\n            window.location.href = location.href;\n          }",
+                                "error: function(result) { alert('Save failed. Your edits are still open.'); }")
+                        .replace("__PATH__", escapeHtml(relativePath));
+                return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html);
             } catch (IOException e) {
                 return notFound();
             }
@@ -251,7 +285,7 @@ public class HttpServer extends NanoHTTPD {
                 "</style>\n" +
                 "</head>\n" +
                 "<body>\n" +
-                "<div id=\"tip\"><center>Cannot open " + relativePath +
+                "<div id=\"tip\"><center>Cannot open " + escapeHtml(relativePath) +
                 "</center></div>\n" +
                 "</body>\n" +
                 "</html>";
@@ -273,7 +307,7 @@ public class HttpServer extends NanoHTTPD {
                 "</style>\n" +
                 "</head>\n" +
                 "<body>\n" +
-                "<img src=\"readImage?path=" + relativePath + "\">\n" +
+                "<img src=\"readImage?path=" + urlEncode(relativePath) + "\">\n" +
                 "</body>\n" +
                 "</html>";
         return newFixedLengthResponse(Response.Status.OK, "text/html", html);
@@ -382,6 +416,7 @@ public class HttpServer extends NanoHTTPD {
         }
 
         File[] files = dir.listFiles();
+        if (files == null) return reject(Response.Status.INTERNAL_ERROR, "Cannot list directory");
         List<File> fileList = Arrays.asList(files);
         Collections.sort(fileList, new FileComparator());
         StringBuilder sb = new StringBuilder();
@@ -400,16 +435,21 @@ public class HttpServer extends NanoHTTPD {
     }
 
     private void appendFileNode(StringBuilder sb, File f, String subPath) {
-        sb.append("{");
-        sb.append("\"name\": \"" + f.getName() + "\",");
-        // Use the relative path as the id
-        sb.append("\"id\": \"" + subPath + f.getName() + "\",");
-        if (f.isDirectory()) {
-            sb.append("\"load_on_demand\": true");
-        } else {
-            sb.append("\"load_on_demand\": false");
-        }
-        sb.append("}");
+        Map<String, Object> node = new java.util.LinkedHashMap<>();
+        node.put("name", f.getName());
+        node.put("id", subPath + f.getName());
+        node.put("load_on_demand", f.isDirectory());
+        sb.append(JSON.toJson(node));
+    }
+
+    private static String escapeHtml(String value) {
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    private static String urlEncode(String value) {
+        try { return java.net.URLEncoder.encode(value, "UTF-8"); }
+        catch (java.io.UnsupportedEncodingException impossible) { throw new AssertionError(impossible); }
     }
 
     private String getFilePath(String uri) {
@@ -472,36 +512,16 @@ public class HttpServer extends NanoHTTPD {
     }
 
     public String getServiceURL() {
-        final String[] hostAddress = {""};
-        Thread thread = new Thread() {
-            @Override
-            public void run() {
-                try {
-                    // Network must be on another thread
-                    InetAddress address = getLocalHostLANAddress();
-                    hostAddress[0] = address.getHostAddress();
-                } catch (UnknownHostException e) {
-                    e.printStackTrace();
-                }
-                synchronized (this) {
-                    this.notify();
-                }
-            }
-        };
-        try {
-            synchronized (thread) {
-                thread.start();
-                thread.wait();
-            }
-        } catch (InterruptedException ignored) {
-        }
-
-        int port = getListeningPort();
-        return "http://" + hostAddress[0] + ":" + String.valueOf(port);
+        return "http://" + bindAddress + ":" + getListeningPort() + "/?token=" + sessionToken;
     }
 
-    public void setProjectDirectory(String projectDirectory) {
+    String getBindAddress() {
+        return bindAddress;
+    }
+
+    public synchronized void setProjectDirectory(String projectDirectory) {
         this.projectDirectory = projectDirectory;
+        this.sessionToken = randomToken();
     }
 
     public void setHttpDirectory(String httpDirectory) {

@@ -6,7 +6,9 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.FileWriter;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.util.List;
 
@@ -14,41 +16,48 @@ public class FileUtil {
 
     private static final char[] notAllowedChars = new char[]{'\"', '/', '\\', ':', '*', '?', '<', '>', '|'};
 
-    public static void writeToFile(String fileName, byte[] data) {
-        FileOutputStream fos = null;
+    interface AtomicWriter { void write(OutputStream out) throws IOException; }
+
+    /** Write beside the destination and publish only after all bytes have reached disk. */
+    static void writeAtomically(String fileName, AtomicWriter writer) throws IOException {
+        File target = new File(fileName).getCanonicalFile();
+        File parent = target.getParentFile();
+        if (parent == null || !parent.isDirectory()) throw new IOException("Missing destination directory");
+        File temporary = File.createTempFile(".apkeditor-", ".tmp", parent);
         try {
-            fos = new FileOutputStream(fileName);
-            fos.write(data);
-        } catch (IOException e) {
-            e.printStackTrace();
-        } finally {
-            if (fos != null) {
+            if (target.exists()) {
                 try {
-                    fos.close();
-                } catch (IOException e) {
+                    java.util.Set<java.nio.file.attribute.PosixFilePermission> permissions =
+                            java.nio.file.Files.getPosixFilePermissions(target.toPath());
+                    if (!permissions.equals(java.nio.file.Files.getPosixFilePermissions(temporary.toPath()))) {
+                        java.nio.file.Files.setPosixFilePermissions(temporary.toPath(), permissions);
+                    }
+                } catch (UnsupportedOperationException ignored) {
+                    // External storage may not expose POSIX permissions.
                 }
             }
+            try (FileOutputStream out = new FileOutputStream(temporary)) {
+                writer.write(out);
+                out.getFD().sync();
+            }
+            java.nio.file.Files.move(temporary.toPath(), target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            java.nio.file.Files.deleteIfExists(temporary.toPath());
         }
     }
 
-    public static void writeToFile(String fileName, List<String> lines) {
-        BufferedWriter bw = null;
-        try {
-            bw = new BufferedWriter(new FileWriter(fileName));
-            for (String line : lines) {
-                bw.write(line);
-                bw.write("\n");
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
-        } finally {
-            if (bw != null) {
-                try {
-                    bw.close();
-                } catch (IOException e) {
-                }
-            }
-        }
+    public static void writeToFile(String fileName, byte[] data) throws IOException {
+        writeAtomically(fileName, out -> out.write(data));
+    }
+
+    public static void writeToFile(String fileName, List<String> lines) throws IOException {
+        writeAtomically(fileName, out -> {
+            BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8));
+            for (String line : lines) { writer.write(line); writer.write("\n"); }
+            writer.flush();
+        });
     }
 
     public static void copyFile(String srcFilePath, String dstFilePath)
@@ -87,23 +96,50 @@ public class FileUtil {
         }
     }
 
+    /** Deletes a tree without following symbolic links. Missing paths are harmless. */
     public static void deleteAll(File f) throws IOException {
-        if (f.isDirectory()) {
-            File[] files = f.listFiles();
-            if (files != null) {
-                for (File c : files) {
-                    deleteAll(c);
-                }
+        java.nio.file.Path path = f.toPath();
+        try {
+            java.nio.file.Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class,
+                    java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        } catch (java.nio.file.NoSuchFileException missing) { return; }
+        java.nio.file.Files.walkFileTree(path, new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+            @Override public java.nio.file.FileVisitResult visitFile(java.nio.file.Path file,
+                    java.nio.file.attribute.BasicFileAttributes attrs) throws IOException {
+                java.nio.file.Files.delete(file);
+                return java.nio.file.FileVisitResult.CONTINUE;
             }
+            @Override public java.nio.file.FileVisitResult postVisitDirectory(java.nio.file.Path dir,
+                    IOException error) throws IOException {
+                if (error != null) throw error;
+                java.nio.file.Files.delete(dir);
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    /** Delete a relative child only; reject traversal and symlinked intermediate directories. */
+    public static void deleteWithin(File root, String relative) throws IOException {
+        java.nio.file.Path base = root.getCanonicalFile().toPath();
+        java.nio.file.Path child = java.nio.file.Paths.get(relative);
+        if (child.isAbsolute() || child.getNameCount() == 0) throw new IOException("Invalid deletion path");
+        for (java.nio.file.Path part : child) {
+            if (part.toString().equals("..") || part.toString().equals("."))
+                throw new IOException("Invalid deletion path");
         }
-//		if (!f.delete())
-//			throw new FileNotFoundException("Failed to delete file: " + f);
-        f.delete();
+        java.nio.file.Path target = base.resolve(child).normalize();
+        if (target.equals(base) || !target.startsWith(base)) throw new IOException("Deletion outside root");
+        java.nio.file.Path current = base;
+        for (int i = 0; i < child.getNameCount() - 1; i++) {
+            current = current.resolve(child.getName(i));
+            if (java.nio.file.Files.isSymbolicLink(current)) throw new IOException("Symlink in deletion path");
+        }
+        deleteAll(target.toFile());
     }
 
     public static void copyAll(File srcFolder, File dstFolder) throws IOException {
-        if (dstFolder.exists()) {
-            dstFolder.mkdirs();
+        if (!dstFolder.isDirectory() && !dstFolder.mkdirs()) {
+            throw new IOException("Cannot create directory: " + dstFolder);
         }
 
         File[] files = srcFolder.listFiles();

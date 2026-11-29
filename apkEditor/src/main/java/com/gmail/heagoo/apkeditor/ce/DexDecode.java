@@ -4,7 +4,7 @@ import android.content.Context;
 
 import com.gmail.heagoo.apkeditor.base.R;
 import com.gmail.heagoo.apkeditor.smali.AsyncDecodeTask;
-import com.gmail.heagoo.common.CommandRunner;
+import com.gmail.heagoo.common.FileUtil;
 
 import java.io.File;
 import java.io.Serializable;
@@ -28,8 +28,7 @@ public class DexDecode implements IApkMaking, Serializable {
         String decodeRootPath = rootDirectory + "/decoded";
 
         // Remove the old directory
-        CommandRunner cr = new CommandRunner();
-        cr.runCommand("rm -rf " + decodeRootPath + "/smali", null, 10000);
+        FileUtil.deleteWithin(fileDir, "decoded/smali");
 
         // Borrow the code from AsyncDecodeTask to do the decoding
         AsyncDecodeTask decoder = new AsyncDecodeTask(ctx, apkFilePath,

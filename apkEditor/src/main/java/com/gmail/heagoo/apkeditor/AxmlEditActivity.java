@@ -259,17 +259,29 @@ public class AxmlEditActivity extends CustomizedLangActivity implements IDirChan
             String aaptPath = ApkComposeThread.getNativeAaptPath(AxmlEditActivity.this);
             String androidPath = binaryPath + "android.jar";
             CommandRunner cr = new CommandRunner();
-            cr.runCommand(new String[]{aaptPath, "z", "-I", androidPath, this.xmlPath, this.tempPath, AxmlEditActivity.this.getApkPath()}, (String[]) null, (String) null, 5000, false);
-            this.outMessage = cr.getStdOut();
-            this.errMessage = cr.getStdError();
             File generated = new File(this.tempPath);
             if (generated.exists()) {
-                this.succeed = true;
-                File targetFile = new File(this.axmlPath);
-                boolean ret = generated.renameTo(targetFile);
-                if (!ret) {
-                    generated.delete();
+                this.errMessage = "Temporary output already exists: " + generated;
+                return;
+            }
+            boolean completed = cr.runCommand(new String[]{aaptPath, "z", "-I", androidPath, this.xmlPath, this.tempPath, AxmlEditActivity.this.getApkPath()}, (String[]) null, (String) null, 5000, false);
+            this.outMessage = cr.getStdOut();
+            this.errMessage = cr.getStdError();
+            if (!completed && (this.errMessage == null || this.errMessage.isEmpty())) {
+                this.errMessage = "AAPT failed";
+            }
+            try {
+                if (completed && generated.isFile()) {
+                    java.nio.file.Files.move(generated.toPath(), new File(this.axmlPath).toPath(),
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    this.succeed = true;
                 }
+            } catch (java.io.IOException e) {
+                this.errMessage = e.toString();
+            } finally {
+                try { java.nio.file.Files.deleteIfExists(generated.toPath()); }
+                catch (java.io.IOException e) { if (this.errMessage == null || this.errMessage.isEmpty()) this.errMessage = e.toString(); }
             }
         }
 

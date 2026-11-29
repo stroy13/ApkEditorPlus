@@ -39,6 +39,15 @@ public class HttpServiceManager {
     }
 
     public void startWebService(Activity activity, String projectDirectory) {
+        new AlertDialog.Builder(activity)
+                .setTitle(R.string.web_server)
+                .setMessage(R.string.web_server_warning)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> startConfirmed(activity, projectDirectory))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void startConfirmed(Activity activity, String projectDirectory) {
         HttpService.HttpServiceBinder binder = findBinder(activity);
         if (binder == null) {
             InputStream input = null;
@@ -50,10 +59,13 @@ public class HttpServiceManager {
                     File tmpFile = new File(activity.getFilesDir(), "http.zip");
                     output = new FileOutputStream(tmpFile);
                     IOUtils.copy(input, output);
+                    output.close();
+                    output = null;
                     httpDir.mkdir();
                     ZipUtil.unzip(tmpFile.getPath(), httpDir.getPath());
                     tmpFile.delete();
                 } catch (Exception e) {
+                    try { com.gmail.heagoo.common.FileUtil.deleteAll(httpDir); } catch (Exception ignored) { }
                     Toast.makeText(activity, "Init Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     return;
                 } finally {
@@ -93,17 +105,46 @@ public class HttpServiceManager {
     }
 
     public void stopWebService(Activity activity) {
+        synchronized (connections) {
+            for (MyServiceConnection conn : connections) {
+                if (conn.binder != null) { conn.binder.stopServer(); break; }
+            }
+            for (MyServiceConnection conn : connections) {
+                Activity owner = conn.activityRef.get();
+                if (owner != null) {
+                    try { owner.unbindService(conn); } catch (IllegalArgumentException ignored) { }
+                }
+            }
+            connections.clear();
+        }
         Intent intent = new Intent(activity, HttpService.class);
         activity.stopService(intent);
     }
 
     private void showDialog(Activity activity, String strURL) {
-        String format = activity.getString(R.string.web_server_started);
-        String message = String.format(format, strURL);
+        if (activity == null || activity.isFinishing()) return;
+        String message = strURL == null ? activity.getString(R.string.web_server_failed)
+                : String.format(activity.getString(strURL.startsWith("http://127.0.0.1:")
+                        ? R.string.web_server_local_only : R.string.web_server_started), strURL);
         new AlertDialog.Builder(activity)
                 .setTitle(R.string.web_server)
                 .setMessage(message)
-                .setPositiveButton(android.R.string.ok, null)
+                .setPositiveButton(R.string.web_server_open_local, (dialog, which) -> {
+                    if (strURL != null) {
+                        try { activity.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(strURL))); }
+                        catch (android.content.ActivityNotFoundException e) {
+                            Toast.makeText(activity, R.string.web_server_failed, Toast.LENGTH_LONG).show();
+                        }
+                    }
+                })
+                .setNeutralButton(R.string.web_server_copy, (dialog, which) -> {
+                    if (strURL != null) {
+                        android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                                activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Web editor", strURL));
+                    }
+                })
+                .setNegativeButton(R.string.web_server_stop, (dialog, which) -> stopWebService(activity))
                 .show();
     }
 

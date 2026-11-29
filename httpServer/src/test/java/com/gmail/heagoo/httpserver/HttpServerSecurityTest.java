@@ -1,0 +1,156 @@
+package com.gmail.heagoo.httpserver;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonParser;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import java.io.File;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Base64;
+import java.util.zip.ZipFile;
+import static org.junit.Assert.*;
+
+public class HttpServerSecurityTest {
+    @Rule public TemporaryFolder folder = new TemporaryFolder();
+    private HttpServer server;
+    private File project;
+    private String origin, token, cookie;
+
+    @Before public void start() throws Exception {
+        File web = folder.newFolder("web");
+        project = folder.newFolder("project");
+        File archive = new File("apkEditorPlus/src/main/assets/http.zip");
+        if (!archive.isFile()) archive = new File("../apkEditorPlus/src/main/assets/http.zip");
+        try (ZipFile zip = new ZipFile(archive)) {
+            for (String name : new String[]{"index.htm", "filetree.htm", "editor.htm"}) {
+                try (InputStream in = zip.getInputStream(zip.getEntry(name))) {
+                    Files.copy(in, new File(web, name).toPath());
+                }
+            }
+        }
+        server = new HttpServer(web.getPath(), project.getPath(), 0);
+        server.start();
+        String url = server.getServiceURL();
+        origin = url.substring(0, url.indexOf("/?"));
+        token = url.substring(url.indexOf("token=") + 6);
+        HttpURLConnection login = request("/?token=" + token, "GET", null);
+        assertEquals(301, login.getResponseCode());
+        assertEquals("/", login.getHeaderField("Location"));
+        assertTrue(login.getHeaderField("Set-Cookie").contains("HttpOnly"));
+        assertTrue(login.getHeaderField("Cache-Control").contains("no-store"));
+        cookie = login.getHeaderField("Set-Cookie").split(";")[0];
+        try (InputStream in = login.getInputStream()) { while (in.read() != -1) { } }
+        login.disconnect();
+    }
+
+    @After public void stop() { if (server != null) server.stop(); }
+
+    private HttpURLConnection request(String path, String method, String auth) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(origin + path).openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(3000);
+        connection.setReadTimeout(3000);
+        connection.setRequestMethod(method);
+        if (auth != null) connection.setRequestProperty("Cookie", auth);
+        return connection;
+    }
+
+    private int save(String path, String content, String auth, String requestOrigin, String csrf) throws Exception {
+        byte[] body = ("path=" + enc(path) + "&content=" + enc(content)).getBytes(StandardCharsets.UTF_8);
+        String headers = "POST /saveFile HTTP/1.1\r\nHost: 127.0.0.1:" + server.getListeningPort()
+                + "\r\nContent-Type: application/x-www-form-urlencoded; charset=UTF-8\r\nContent-Length: " + body.length
+                + (auth == null ? "" : "\r\nCookie: " + auth)
+                + (requestOrigin == null ? "" : "\r\nOrigin: " + requestOrigin)
+                + (csrf == null ? "" : "\r\nX-Apkeditor-Csrf: " + csrf) + "\r\nConnection: close\r\n\r\n";
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", server.getListeningPort())) {
+            socket.setSoTimeout(3000);
+            OutputStream out = socket.getOutputStream();
+            out.write(headers.getBytes(StandardCharsets.US_ASCII));
+            out.write(body);
+            out.flush();
+            java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+            int status = Integer.parseInt(reader.readLine().split(" ")[1]);
+            while (reader.readLine() != null) { }
+            return status;
+        }
+    }
+
+    private static int status(HttpURLConnection connection) throws Exception {
+        int code = connection.getResponseCode();
+        InputStream in = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
+        if (in != null) try (InputStream body = in) { while (body.read() != -1) { } }
+        connection.disconnect();
+        return code;
+    }
+
+    private static String enc(String s) throws Exception { return URLEncoder.encode(s, "UTF-8"); }
+    private static String body(HttpURLConnection c) throws Exception {
+        try (InputStream in = c.getInputStream()) { return new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+    }
+
+    @Test public void requiresCookieAndRejectsCrossOriginAndGetWrites() throws Exception {
+        File file = new File(project, "hello.txt");
+        Files.write(file.toPath(), "old".getBytes(StandardCharsets.UTF_8));
+        assertEquals(403, status(request("/readFile?path=hello.txt", "GET", null)));
+        assertEquals(403, status(request("/filetree.htm", "GET", null)));
+        assertEquals(403, save("hello.txt", "bad", null, origin, token));
+        assertEquals(405, status(request("/saveFile?path=hello.txt&content=bad", "GET", cookie)));
+        assertEquals(403, save("hello.txt", "bad", cookie, "https://evil.example", token));
+        assertEquals(403, save("hello.txt", "bad", cookie, null, token));
+        assertEquals(403, save("hello.txt", "bad", cookie, origin, "wrong"));
+        assertEquals("old", new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        assertEquals(200, save("hello.txt", "Привет &amp;", cookie, origin, token));
+        assertEquals("Привет &amp;", new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        server.setProjectDirectory(project.getPath());
+        assertEquals(403, status(request("/listFiles", "GET", cookie)));
+    }
+
+    @Test public void rejectsOversizedSaveBeforeReadingBody() throws Exception {
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", server.getListeningPort())) {
+            socket.setSoTimeout(3000);
+            String request = "POST /saveFile HTTP/1.1\r\nHost: 127.0.0.1:" + server.getListeningPort()
+                    + "\r\nCookie: " + cookie + "\r\nOrigin: " + origin + "\r\nX-Apkeditor-Csrf: " + token
+                    + "\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 9000000\r\nConnection: close\r\n\r\n";
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+            assertTrue(in.readLine().contains("400"));
+            while (in.readLine() != null) { }
+        }
+    }
+
+    @Test public void rejectsReboundHostHeader() throws Exception {
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", server.getListeningPort())) {
+            socket.setSoTimeout(3000);
+            String request = "GET /listFiles HTTP/1.1\r\nHost: attacker.example:" + server.getListeningPort()
+                    + "\r\nCookie: " + cookie + "\r\nConnection: close\r\n\r\n";
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+            assertTrue(in.readLine().contains("403"));
+            while (in.readLine() != null) { }
+        }
+    }
+
+    @Test public void preservesContentAndEscapesFilenames() throws Exception {
+        String name = "файл & \"quote\".txt";
+        String text = "\n&amp; <script>привет</script>\r\n";
+        Files.write(new File(project, name).toPath(), text.getBytes(StandardCharsets.UTF_8));
+        JsonArray entries = JsonParser.parseString(body(request("/listFiles", "GET", cookie))).getAsJsonArray();
+        assertEquals(name, entries.get(0).getAsJsonObject().get("id").getAsString());
+        String editor = body(request("/readFile?path=" + enc(name), "GET", cookie));
+        assertTrue(editor.contains(Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8))));
+        assertTrue(editor.contains("&amp; &quot;quote&quot;.txt"));
+        assertFalse(editor.contains("<script>привет</script>"));
+        assertTrue(editor.contains("X-Apkeditor-Csrf"));
+        assertTrue(editor.contains("Your edits are still open"));
+        assertTrue(body(request("/filetree.htm", "GET", cookie)).contains("encodeURIComponent(node.id)"));
+    }
+}

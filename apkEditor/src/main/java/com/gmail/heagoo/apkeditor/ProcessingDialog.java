@@ -107,7 +107,7 @@ public class ProcessingDialog extends Dialog implements View.OnClickListener {
                 try {
                     dlg.processor.process();
                 } catch (Exception e) {
-                    errMsg = e.getMessage();
+                    errMsg = e.getMessage() != null ? e.getMessage() : e.toString();
                 }
                 dlg.processCompleted(errMsg);
             }

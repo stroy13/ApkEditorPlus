@@ -540,14 +540,17 @@ public class TextEditBigActivity extends TextEditBase implements View.OnClickLis
 
     public void executeSaveAction(final ICommonCallback callback) {
         ProcessingDialog dlg = new ProcessingDialog(this, new ProcessingDialog.ProcessingInterface() {
+            private boolean saved;
             @Override
             public void process() throws Exception {
                 FileUtil.writeToFile(TextEditBigActivity.this.getCurrentFilePath(), TextEditBigActivity.this.textEditor.getTextLines());
-                TextEditBigActivity.this.curDocument.setChanged(false);
+                saved = true;
             }
 
             @Override
             public void afterProcess() {
+                if (!saved) return;
+                TextEditBigActivity.this.curDocument.setChanged(false);
                 TextEditBigActivity.this.updateSaveState();
                 TextEditBigActivity.this.modifySaved = true;
                 TextEditBigActivity.this.setResult();

@@ -7,7 +7,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.os.Environment;
 
-import com.gmail.heagoo.common.CommandRunner;
+import com.gmail.heagoo.common.FileUtil;
 
 import java.io.File;
 
@@ -72,17 +72,10 @@ public class SDCard {
         }
     }
 
-    public static void removeTempDir(Context ctx) {
+    public static void removeTempDir(Context ctx) throws java.io.IOException {
         initFolderName(ctx);
-
-        File f = Environment.getExternalStorageDirectory();
-        String path = f.getPath() + "/" + appDir + "/temp";
-
-        File dir = new File(path);
-        if (dir.exists()) {
-            CommandRunner cr = new CommandRunner();
-            cr.runCommand("rm -rf " + path, null, 10 * 1000);
-        }
+        if (appDir == null || appDir.isEmpty()) throw new java.io.IOException("Missing app directory");
+        FileUtil.deleteWithin(Environment.getExternalStorageDirectory(), appDir + "/temp");
     }
 
     // private static void removeDirectory(Context ctx, String subDir) {

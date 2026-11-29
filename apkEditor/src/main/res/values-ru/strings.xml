@@ -635,4 +635,5 @@ APK Editor предназначен для пользователей Android, �
     <string name="file_browser_permission_required">Для просмотра файлов нужен доступ к хранилищу. Нажмите здесь, чтобы запросить доступ.</string>
     <string name="file_browser_read_failed">Не удалось прочитать папку: %1$s\nПроверьте доступ к памяти и ограничения устройства. Нажмите, чтобы повторить.</string>
     <string name="file_browser_empty">Эта папка пуста.</string>
+    <string name="project_external_decoded_preserved">Папка декомпиляции вне проекта сохранена из соображений безопасности.</string>
 </resources>
