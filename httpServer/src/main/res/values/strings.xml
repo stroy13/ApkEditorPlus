@@ -1,6 +1,6 @@
 <resources>
     <string name="web_server">Web Server</string>
-    <string name="web_server_started">Web editor started. Open or copy this entire private link on a device on the same network:\n%s\nIf you opened only the address, paste the full link on the sign-in page. HTTP is unencrypted; use only a trusted network and do not share the link.</string>
+    <string name="web_server_started">Web editor started and is opening on this device. To use another device on the same network, copy the entire private link:\n%s\nIf you opened only the address, paste the full link on the sign-in page. HTTP is unencrypted; use only a trusted network and do not share the link.</string>
     <string name="web_server_warning">The web editor can read and change this project from the local network. HTTP does not encrypt the link or files, so network observers can access them. Use only a trusted network. Continue?</string>
     <string name="web_server_local_only">No local network address was found. The editor is available only on this device:\n%s\nDo not share the link.</string>
     <string name="web_server_copy">Copy link</string>

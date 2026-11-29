@@ -94,7 +94,12 @@ public class HttpServer extends NanoHTTPD {
     public synchronized Response serve(IHTTPSession session) {
         Response response = handle(session);
         response.addHeader("Cache-Control", "no-store");
-        response.addHeader("Referrer-Policy", "no-referrer");
+        // no-referrer can make browsers send Origin: null on form submissions.
+        // Permit same-origin referrers on pages, but never forward the
+        // token-bearing URL from the sign-in redirect.
+        boolean tokenRedirect = session.getMethod() == Method.GET && "/".equals(session.getUri())
+                && tokenEquals(session.getParms().get("token"));
+        response.addHeader("Referrer-Policy", tokenRedirect ? "no-referrer" : "same-origin");
         response.addHeader("X-Content-Type-Options", "nosniff");
         return response;
     }
@@ -106,7 +111,7 @@ public class HttpServer extends NanoHTTPD {
         if (!validHost(host)) return reject(Response.Status.FORBIDDEN, "Invalid host");
         if (session.getMethod() == Method.GET && "/".equals(uri)
                 && tokenEquals(session.getParms().get("token"))) {
-            return openSession(false);
+            return openSession();
         }
         if (session.getMethod() == Method.POST && "/login".equals(uri)) {
             return login(session, headers, host);
@@ -187,9 +192,8 @@ public class HttpServer extends NanoHTTPD {
         return notFound();
     }
 
-    private Response openSession(boolean afterPost) {
-        Response response = newFixedLengthResponse(afterPost ? SEE_OTHER : Response.Status.REDIRECT,
-                "text/plain", "Opening editor");
+    private Response openSession() {
+        Response response = newFixedLengthResponse(SEE_OTHER, "text/plain", "Opening editor");
         response.addHeader("Location", "/");
         response.addHeader("Set-Cookie", "apkeditor_session=" + sessionToken + "; HttpOnly; SameSite=Strict; Path=/");
         return response;
@@ -218,7 +222,7 @@ public class HttpServer extends NanoHTTPD {
             String prefix = "http://" + host + "/?token=";
             if (value.startsWith(prefix)) value = value.substring(prefix.length());
         }
-        return tokenEquals(value) ? openSession(true) : loginPage(true);
+        return tokenEquals(value) ? openSession() : loginPage(true);
     }
 
     private Response loginPage(boolean invalid) {

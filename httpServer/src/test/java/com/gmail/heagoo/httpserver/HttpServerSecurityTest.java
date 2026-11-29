@@ -43,7 +43,8 @@ public class HttpServerSecurityTest {
         origin = url.substring(0, url.indexOf("/?"));
         token = url.substring(url.indexOf("token=") + 6);
         HttpURLConnection login = request("/?token=" + token, "GET", null);
-        assertEquals(301, login.getResponseCode());
+        assertEquals(303, login.getResponseCode());
+        assertEquals("no-referrer", login.getHeaderField("Referrer-Policy"));
         assertEquals("/", login.getHeaderField("Location"));
         assertTrue(login.getHeaderField("Set-Cookie").contains("HttpOnly"));
         assertTrue(login.getHeaderField("Cache-Control").contains("no-store"));
@@ -138,7 +139,7 @@ public class HttpServerSecurityTest {
         assertEquals(200, page.getResponseCode());
         assertNull(page.getHeaderField("Set-Cookie"));
         assertTrue(page.getHeaderField("Cache-Control").contains("no-store"));
-        assertEquals("no-referrer", page.getHeaderField("Referrer-Policy"));
+        assertEquals("same-origin", page.getHeaderField("Referrer-Policy"));
         assertTrue(page.getHeaderField("Content-Security-Policy").contains("frame-ancestors 'none'"));
         String html = body(page);
         assertTrue(html.contains("action=\"/login\""));
@@ -148,6 +149,21 @@ public class HttpServerSecurityTest {
         page.disconnect();
         assertEquals(403, status(request("/listFiles", "GET", null)));
         assertEquals(403, status(request("/?token=incorrect", "GET", null)));
+    }
+
+    @Test public void privateLinkRedirectsToEditorWithSession() throws Exception {
+        HttpURLConnection redirect = request("/?token=" + token, "GET", null);
+        assertEquals(303, redirect.getResponseCode());
+        assertEquals("/", redirect.getHeaderField("Location"));
+        assertEquals("no-referrer", redirect.getHeaderField("Referrer-Policy"));
+        String session = redirect.getHeaderField("Set-Cookie").split(";")[0];
+        redirect.getInputStream().close();
+        redirect.disconnect();
+        HttpURLConnection editor = request("/", "GET", session);
+        assertEquals(200, editor.getResponseCode());
+        assertEquals("same-origin", editor.getHeaderField("Referrer-Policy"));
+        assertFalse(body(editor).contains("action=\"/login\""));
+        editor.disconnect();
     }
 
     @Test public void loginAcceptsKeyOrFullLinkAndProtectsOtherRequests() throws Exception {
@@ -166,6 +182,7 @@ public class HttpServerSecurityTest {
         assertFalse(invalid, invalid.contains("wrong"));
         assertTrue(loginWithForm(token, "http://evil.example").startsWith("HTTP/1.1 403"));
         assertTrue(loginWithForm(token, null).startsWith("HTTP/1.1 403"));
+        assertTrue(loginWithForm(token, "null").startsWith("HTTP/1.1 403"));
     }
 
     @Test public void rejectsOversizedSaveBeforeReadingBody() throws Exception {
@@ -199,7 +216,10 @@ public class HttpServerSecurityTest {
         Files.write(new File(project, name).toPath(), text.getBytes(StandardCharsets.UTF_8));
         JsonArray entries = JsonParser.parseString(body(request("/listFiles", "GET", cookie))).getAsJsonArray();
         assertEquals(name, entries.get(0).getAsJsonObject().get("id").getAsString());
-        String editor = body(request("/readFile?path=" + enc(name), "GET", cookie));
+        HttpURLConnection editorResponse = request("/readFile?path=" + enc(name), "GET", cookie);
+        assertEquals("same-origin", editorResponse.getHeaderField("Referrer-Policy"));
+        String editor = body(editorResponse);
+        editorResponse.disconnect();
         assertTrue(editor.contains(Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8))));
         assertTrue(editor.contains("&amp; &quot;quote&quot;.txt"));
         assertFalse(editor.contains("<script>привет</script>"));

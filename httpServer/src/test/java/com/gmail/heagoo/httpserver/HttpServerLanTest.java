@@ -63,7 +63,7 @@ public class HttpServerLanTest {
             unauthenticated.disconnect();
 
             HttpURLConnection login = open(url);
-            assertEquals(301, login.getResponseCode());
+            assertEquals(303, login.getResponseCode());
             String cookie = login.getHeaderField("Set-Cookie").split(";")[0];
             login.getInputStream().close();
             login.disconnect();

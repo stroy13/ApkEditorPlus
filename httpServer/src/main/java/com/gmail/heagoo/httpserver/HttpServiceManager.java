@@ -129,14 +129,7 @@ public class HttpServiceManager {
         new AlertDialog.Builder(activity)
                 .setTitle(R.string.web_server)
                 .setMessage(message)
-                .setPositiveButton(R.string.web_server_open_local, (dialog, which) -> {
-                    if (strURL != null) {
-                        try { activity.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(strURL))); }
-                        catch (android.content.ActivityNotFoundException e) {
-                            Toast.makeText(activity, R.string.web_server_failed, Toast.LENGTH_LONG).show();
-                        }
-                    }
-                })
+                .setPositiveButton(R.string.web_server_open_local, (dialog, which) -> openInBrowser(activity, strURL))
                 .setNeutralButton(R.string.web_server_copy, (dialog, which) -> {
                     if (strURL != null) {
                         android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
@@ -146,6 +139,18 @@ public class HttpServiceManager {
                 })
                 .setNegativeButton(R.string.web_server_stop, (dialog, which) -> stopWebService(activity))
                 .show();
+        // Open the exact private URL, not just the host and port. The dialog
+        // remains available when the user returns, including copy and stop.
+        if (strURL != null) openInBrowser(activity, strURL);
+    }
+
+    private void openInBrowser(Activity activity, String url) {
+        if (url == null) return;
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(activity, R.string.web_server_failed, Toast.LENGTH_LONG).show();
+        }
     }
 
     // Try to finder binder from existing connections
