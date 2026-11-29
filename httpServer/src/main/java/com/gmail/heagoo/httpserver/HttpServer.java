@@ -34,11 +34,20 @@ public class HttpServer extends NanoHTTPD {
     private final String bindAddress;
     private String httpDirectory;
     private String projectDirectory;
-    private String editorTemplate = null;
+    private volatile String editorTemplate = null;
+    private final java.util.concurrent.locks.ReentrantReadWriteLock stateLock = new java.util.concurrent.locks.ReentrantReadWriteLock();
+    private final Object saveLock = new Object();
+    private final java.util.concurrent.Semaphore loginBodySlot = new java.util.concurrent.Semaphore(1);
+    private final java.util.concurrent.Semaphore saveBodySlot = new java.util.concurrent.Semaphore(1);
+    private final java.util.concurrent.Semaphore fileReadSlot = new java.util.concurrent.Semaphore(1);
     private volatile String sessionToken = randomToken();
     private static final Gson JSON = new Gson();
     private static final long MAX_REQUEST_BYTES = 8 * 1024 * 1024;
     static final int MAX_EDIT_BYTES = 4 * 1024 * 1024;
+    private static final Response.IStatus SERVICE_UNAVAILABLE = new Response.IStatus() {
+        @Override public int getRequestStatus() { return 503; }
+        @Override public String getDescription() { return "503 Service Unavailable"; }
+    };
     private static final Response.IStatus SEE_OTHER = new Response.IStatus() {
         @Override public int getRequestStatus() { return 303; }
         @Override public String getDescription() { return "303 See Other"; }
@@ -71,7 +80,7 @@ public class HttpServer extends NanoHTTPD {
         return (bindAddress + ":" + getListeningPort()).equals(host);
     }
 
-    private Response reject(Response.Status status, String message) {
+    private Response reject(Response.IStatus status, String message) {
         Response response = newFixedLengthResponse(status, "text/plain; charset=utf-8", message);
         response.addHeader("Cache-Control", "no-store");
         return response;
@@ -93,8 +102,40 @@ public class HttpServer extends NanoHTTPD {
     }
 
     @Override
-    public synchronized Response serve(IHTTPSession session) {
-        Response response = handle(session);
+    public Response serve(IHTTPSession session) {
+        boolean hasBody = session.getMethod() == Method.POST
+                && ("/login".equals(session.getUri()) || "/saveFile".equals(session.getUri()));
+        java.util.concurrent.Semaphore bodySlot = null;
+        if (hasBody) {
+            // Never hold the project lock while waiting for an untrusted body.
+            Response failure;
+            stateLock.readLock().lock();
+            try { failure = validatePostHeaders(session); }
+            finally { stateLock.readLock().unlock(); }
+            if (failure != null) return addResponseHeaders(session, failure);
+            bodySlot = "/login".equals(session.getUri()) ? loginBodySlot : saveBodySlot;
+            if (!bodySlot.tryAcquire()) {
+                return addResponseHeaders(session, reject(SERVICE_UNAVAILABLE,
+                        "Сервер занят обработкой другого запроса. Повторите попытку. / Server busy; please retry."));
+            }
+        }
+        try {
+            if (hasBody) {
+                try { session.parseBody(new HashMap<String, String>()); }
+                catch (Exception e) {
+                    return addResponseHeaders(session, reject(Response.Status.BAD_REQUEST, "Invalid request body"));
+                }
+            }
+            // Reauthorize after reading, so an old request cannot write a new project.
+            stateLock.readLock().lock();
+            try { return addResponseHeaders(session, handle(session)); }
+            finally { stateLock.readLock().unlock(); }
+        } finally {
+            if (bodySlot != null) bodySlot.release();
+        }
+    }
+
+    private Response addResponseHeaders(IHTTPSession session, Response response) {
         response.addHeader("Cache-Control", "no-store");
         // no-referrer can make browsers send Origin: null on form submissions.
         // Permit same-origin referrers on pages, but never forward the
@@ -104,6 +145,34 @@ public class HttpServer extends NanoHTTPD {
         response.addHeader("Referrer-Policy", tokenRedirect ? "no-referrer" : "same-origin");
         response.addHeader("X-Content-Type-Options", "nosniff");
         return response;
+    }
+
+    /** Called before and after parsing to prevent stale sessions writing after a project change. */
+    private Response validatePostHeaders(IHTTPSession session) {
+        Map<String, String> headers = session.getHeaders();
+        String host = headers.get("host");
+        if (!validHost(host)) return reject(Response.Status.FORBIDDEN, "Invalid host");
+        boolean login = "/login".equals(session.getUri());
+        if (!login && !authorized(headers)) return reject(Response.Status.FORBIDDEN, "Authorization required");
+        if (!("http://" + host).equals(headers.get("origin"))
+                || (!login && !tokenEquals(headers.get("x-apkeditor-csrf")))) {
+            return reject(Response.Status.FORBIDDEN, login ? "Invalid request origin" : "Invalid request origin or token");
+        }
+        String contentType = headers.get("content-type");
+        if (headers.containsKey("transfer-encoding") || contentType == null
+                || !contentType.toLowerCase(java.util.Locale.ROOT).split(";", 2)[0].trim()
+                        .equals("application/x-www-form-urlencoded")) {
+            return reject(Response.Status.BAD_REQUEST, "Invalid content type");
+        }
+        try {
+            long length = Long.parseLong(headers.get("content-length"));
+            if (length < 0 || length > (login ? 4096 : MAX_REQUEST_BYTES)) {
+                return reject(Response.Status.BAD_REQUEST, "Request too large");
+            }
+        } catch (RuntimeException e) {
+            return reject(Response.Status.BAD_REQUEST, "Invalid request body");
+        }
+        return null;
     }
 
     private Response handle(IHTTPSession session) {
@@ -116,7 +185,8 @@ public class HttpServer extends NanoHTTPD {
             return openSession();
         }
         if (session.getMethod() == Method.POST && "/login".equals(uri)) {
-            return login(session, headers, host);
+            Response failure = validatePostHeaders(session);
+            return failure != null ? failure : login(session, host);
         }
         if (!authorized(headers)) {
             if (session.getMethod() == Method.GET && "/".equals(uri)) {
@@ -127,22 +197,8 @@ public class HttpServer extends NanoHTTPD {
         }
         if ("/saveFile".equals(uri)) {
             if (session.getMethod() != Method.POST) return reject(Response.Status.METHOD_NOT_ALLOWED, "POST required");
-            if (!("http://" + host).equals(headers.get("origin"))
-                    || !tokenEquals(headers.get("x-apkeditor-csrf"))) {
-                return reject(Response.Status.FORBIDDEN, "Invalid request origin or token");
-            }
-            if (headers.containsKey("transfer-encoding") || headers.get("content-type") == null
-                    || !headers.get("content-type").toLowerCase(java.util.Locale.ROOT)
-                            .split(";", 2)[0].trim().equals("application/x-www-form-urlencoded")) {
-                return reject(Response.Status.BAD_REQUEST, "Invalid content type");
-            }
-            try {
-                long length = Long.parseLong(headers.get("content-length"));
-                if (length < 0 || length > MAX_REQUEST_BYTES) return reject(Response.Status.BAD_REQUEST, "Request too large");
-                session.parseBody(new HashMap<String, String>());
-            } catch (Exception e) {
-                return reject(Response.Status.BAD_REQUEST, "Invalid request body");
-            }
+            Response failure = validatePostHeaders(session);
+            if (failure != null) return failure;
         } else if (session.getMethod() != Method.GET) {
             return reject(Response.Status.METHOD_NOT_ALLOWED, "GET required");
         }
@@ -153,13 +209,13 @@ public class HttpServer extends NanoHTTPD {
                     case "/listFiles":
                         return listFiles(parms);
                     case "/readFile":
-                        return readFile(parms);
+                        return readTextWithLimit(parms, false);
                     case "/fileData":
-                        return fileData(parms);
+                        return readTextWithLimit(parms, true);
                     case "/readImage":
                         return readImage(parms);
                     case "/saveFile":
-                        return saveTextFile(parms);
+                        synchronized (saveLock) { return saveTextFile(parms); }
                 }
             } else {
                 // Static resources
@@ -207,23 +263,7 @@ public class HttpServer extends NanoHTTPD {
         return response;
     }
 
-    private Response login(IHTTPSession session, Map<String, String> headers, String host) {
-        if (!("http://" + host).equals(headers.get("origin"))) {
-            return reject(Response.Status.FORBIDDEN, "Invalid request origin");
-        }
-        String contentType = headers.get("content-type");
-        if (headers.containsKey("transfer-encoding") || contentType == null
-                || !contentType.toLowerCase(java.util.Locale.ROOT).split(";", 2)[0].trim()
-                        .equals("application/x-www-form-urlencoded")) {
-            return reject(Response.Status.BAD_REQUEST, "Invalid content type");
-        }
-        try {
-            long length = Long.parseLong(headers.get("content-length"));
-            if (length < 0 || length > 4096) return reject(Response.Status.BAD_REQUEST, "Request too large");
-            session.parseBody(new HashMap<String, String>());
-        } catch (Exception e) {
-            return reject(Response.Status.BAD_REQUEST, "Invalid request body");
-        }
+    private Response login(IHTTPSession session, String host) {
         String value = session.getParms().get("token");
         if (value != null) {
             value = value.trim();
@@ -308,6 +348,22 @@ public class HttpServer extends NanoHTTPD {
         }
     }
 
+    /** Bound simultaneous large-file allocations without blocking folder requests. */
+    private Response readTextWithLimit(Map<String, String> params, boolean dataOnly) {
+        boolean acquired = false;
+        try {
+            acquired = fileReadSlot.tryAcquire(2, java.util.concurrent.TimeUnit.SECONDS);
+            if (!acquired) return reject(SERVICE_UNAVAILABLE,
+                    "Другой файл ещё загружается. Повторите попытку. / Another file is loading; please retry.");
+            return dataOnly ? fileData(params) : readFile(params);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return reject(SERVICE_UNAVAILABLE, "Загрузка прервана. / Loading interrupted.");
+        } finally {
+            if (acquired) fileReadSlot.release();
+        }
+    }
+
     private Response readFile(Map<String, String> params) {
         String relativePath = params.get("path");
 
@@ -355,7 +411,7 @@ public class HttpServer extends NanoHTTPD {
     }
 
     /** Limit both the size check and the read, even if a file grows during reading. */
-    private String readEditableText(File file) throws IOException {
+    String readEditableText(File file) throws IOException {
         if (file.length() > MAX_EDIT_BYTES) throw new TextFileTooLargeException();
         try (InputStream in = new FileInputStream(file);
              java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
@@ -555,7 +611,7 @@ public class HttpServer extends NanoHTTPD {
     }
 
     /** Server-rendered native links are usable even without JavaScript. */
-    private String renderFileNavigation(String node) throws IOException {
+    String renderFileNavigation(String node) throws IOException {
         File dir;
         try {
             dir = resolveProjectFile(node);
@@ -566,7 +622,8 @@ public class HttpServer extends NanoHTTPD {
         File[] files = dir.listFiles();
         if (files == null) throw new IOException("Cannot list directory");
         List<File> sorted = Arrays.asList(files);
-        Collections.sort(sorted, new FileComparator());
+        FileComparator order = new FileComparator();
+        Collections.sort(sorted, order);
         StringBuilder entries = new StringBuilder();
         entries.append("<nav aria-label=\"Файлы / Files\"><div class=\"location\">")
                 .append(escapeHtml(node.isEmpty() ? "Проект / Project" : node)).append("</div>");
@@ -577,7 +634,7 @@ public class HttpServer extends NanoHTTPD {
         }
         for (File child : sorted) {
             String path = node.isEmpty() ? child.getName() : node + "/" + child.getName();
-            if (child.isDirectory()) {
+            if (order.isDirectory(child)) {
                 appendFolderLink(entries, path, child.getName(), "▸", false);
             } else {
                 entries.append("<a class=\"entry\" data-file-url=\"/fileData?path=")
@@ -629,12 +686,13 @@ public class HttpServer extends NanoHTTPD {
         File[] files = dir.listFiles();
         if (files == null) return reject(Response.Status.INTERNAL_ERROR, "Cannot list directory");
         List<File> fileList = Arrays.asList(files);
-        Collections.sort(fileList, new FileComparator());
+        FileComparator order = new FileComparator();
+        Collections.sort(fileList, order);
         StringBuilder sb = new StringBuilder();
         sb.append("[");
         for (int i = 0; i < fileList.size(); ++i) {
             File f = fileList.get(i);
-            appendFileNode(sb, f, subPath);
+            appendFileNode(sb, f, subPath, order.isDirectory(f));
             if (i != fileList.size() - 1) {
                 sb.append(",");
             }
@@ -645,12 +703,12 @@ public class HttpServer extends NanoHTTPD {
         return newFixedLengthResponse(Response.Status.OK, mimeType, sb.toString());
     }
 
-    private void appendFileNode(StringBuilder sb, File f, String subPath) {
+    private void appendFileNode(StringBuilder sb, File f, String subPath, boolean directory) {
         Map<String, Object> node = new java.util.LinkedHashMap<>();
         node.put("name", f.getName());
         node.put("id", subPath + f.getName());
-        node.put("load_on_demand", f.isDirectory());
-        node.put("is_directory", f.isDirectory());
+        node.put("load_on_demand", directory);
+        node.put("is_directory", directory);
         sb.append(JSON.toJson(node));
     }
 
@@ -724,21 +782,32 @@ public class HttpServer extends NanoHTTPD {
     }
 
     public String getServiceURL() {
-        return "http://" + bindAddress + ":" + getListeningPort() + "/?token=" + sessionToken;
+        stateLock.readLock().lock();
+        try { return "http://" + bindAddress + ":" + getListeningPort() + "/?token=" + sessionToken; }
+        finally { stateLock.readLock().unlock(); }
     }
 
     String getBindAddress() {
         return bindAddress;
     }
 
-    public synchronized void setProjectDirectory(String projectDirectory) {
-        if (!java.util.Objects.equals(this.projectDirectory, projectDirectory)) {
-            this.projectDirectory = projectDirectory;
-            this.sessionToken = randomToken();
-        }
+    public void setProjectDirectory(String projectDirectory) {
+        stateLock.writeLock().lock();
+        try {
+            if (!java.util.Objects.equals(this.projectDirectory, projectDirectory)) {
+                this.projectDirectory = projectDirectory;
+                this.sessionToken = randomToken();
+            }
+        } finally { stateLock.writeLock().unlock(); }
     }
 
     public void setHttpDirectory(String httpDirectory) {
-        this.httpDirectory = httpDirectory;
+        stateLock.writeLock().lock();
+        try {
+            if (!java.util.Objects.equals(this.httpDirectory, httpDirectory)) {
+                this.httpDirectory = httpDirectory;
+                this.editorTemplate = null;
+            }
+        } finally { stateLock.writeLock().unlock(); }
     }
 }

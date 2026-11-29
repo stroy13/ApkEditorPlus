@@ -16,6 +16,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Base64;
+import java.util.Map;
 import java.util.zip.ZipFile;
 import static org.junit.Assert.*;
 
@@ -23,10 +24,11 @@ public class HttpServerSecurityTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
     private HttpServer server;
     private File project;
+    private File web;
     private String origin, token, cookie;
 
     @Before public void start() throws Exception {
-        File web = folder.newFolder("web");
+        web = folder.newFolder("web");
         project = folder.newFolder("project");
         File archive = new File("apkEditorPlus/src/main/assets/http.zip");
         if (!archive.isFile()) archive = new File("../apkEditorPlus/src/main/assets/http.zip");
@@ -201,6 +203,179 @@ public class HttpServerSecurityTest {
             java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
             assertTrue(in.readLine().contains("400"));
             while (in.readLine() != null) { }
+        }
+    }
+
+    @Test public void delayedRequestDoesNotBlockFolderNavigation() throws Exception {
+        assertTrue(new File(project, "kotlin").mkdir());
+        java.util.concurrent.CountDownLatch parsingStarted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch finishParsing = new java.util.concurrent.CountDownLatch(1);
+        Map<String, String> headers = new java.util.HashMap<>();
+        headers.put("host", "127.0.0.1:" + server.getListeningPort());
+        headers.put("cookie", cookie);
+        headers.put("origin", origin);
+        headers.put("x-apkeditor-csrf", token);
+        headers.put("content-type", "application/x-www-form-urlencoded");
+        headers.put("content-length", "16");
+        fi.iki.elonen.NanoHTTPD.IHTTPSession delayed = (fi.iki.elonen.NanoHTTPD.IHTTPSession)
+                java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                        new Class<?>[]{fi.iki.elonen.NanoHTTPD.IHTTPSession.class}, (proxy, method, args) -> {
+                            switch (method.getName()) {
+                                case "getUri": return "/saveFile";
+                                case "getMethod": return fi.iki.elonen.NanoHTTPD.Method.POST;
+                                case "getHeaders": return headers;
+                                case "getParms": return new java.util.HashMap<String, String>();
+                                case "parseBody": parsingStarted.countDown(); finishParsing.await(); return null;
+                                default: return null;
+                            }
+                        });
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<?> blocked = pool.submit(() -> server.serve(delayed));
+            assertTrue("delayed request did not reach parseBody", parsingStarted.await(3, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(503, server.serve(delayed).getStatus().getRequestStatus());
+            // This uses a real HTTP connection while the other request has not finished.
+            HttpURLConnection folderResponse = request("/filetree.htm?node=kotlin", "GET", cookie);
+            folderResponse.setReadTimeout(1200);
+            assertEquals(200, folderResponse.getResponseCode());
+            assertTrue(body(folderResponse).contains("kotlin"));
+            folderResponse.disconnect();
+            finishParsing.countDown();
+            blocked.get(3, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            finishParsing.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test public void slowFolderDoesNotBlockOtherFolderOrRootRequests() throws Exception {
+        assertTrue(new File(project, "slow-folder").mkdir());
+        assertTrue(new File(project, "kotlin").mkdir());
+        java.util.concurrent.CountDownLatch listingStarted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch finishListing = new java.util.concurrent.CountDownLatch(1);
+        HttpServer slowServer = new HttpServer(web.getPath(), project.getPath(), 0) {
+            @Override String renderFileNavigation(String node) throws java.io.IOException {
+                if ("slow-folder".equals(node)) {
+                    listingStarted.countDown();
+                    try { finishListing.await(); }
+                    catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new java.io.IOException(e); }
+                }
+                return super.renderFileNavigation(node);
+            }
+        };
+        slowServer.start();
+        String base = "http://127.0.0.1:" + slowServer.getListeningPort();
+        String localToken = slowServer.getServiceURL().split("token=")[1];
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<Integer> delayed = pool.submit(() -> {
+                HttpURLConnection c = (HttpURLConnection) new URL(base + "/filetree.htm?node=slow-folder").openConnection();
+                c.setRequestProperty("Cookie", "apkeditor_session=" + localToken);
+                c.setReadTimeout(5000);
+                return status(c);
+            });
+            assertTrue(listingStarted.await(3, java.util.concurrent.TimeUnit.SECONDS));
+            for (String path : new String[]{"/filetree.htm?node=kotlin", "/"}) {
+                HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
+                c.setRequestProperty("Cookie", "apkeditor_session=" + localToken);
+                c.setReadTimeout(1200);
+                assertEquals(path, 200, status(c));
+            }
+            finishListing.countDown();
+            assertEquals(200, delayed.get(3, java.util.concurrent.TimeUnit.SECONDS).intValue());
+        } finally {
+            finishListing.countDown();
+            pool.shutdownNow();
+            slowServer.stop();
+        }
+    }
+
+    @Test public void limitsConcurrentLargeReadsWithoutBlockingNavigation() throws Exception {
+        Files.write(new File(project, "large.txt").toPath(), "data".getBytes(StandardCharsets.UTF_8));
+        assertTrue(new File(project, "kotlin").mkdir());
+        java.util.concurrent.CountDownLatch readStarted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch finishRead = new java.util.concurrent.CountDownLatch(1);
+        HttpServer slowServer = new HttpServer(web.getPath(), project.getPath(), 0) {
+            @Override String readEditableText(File file) throws java.io.IOException {
+                readStarted.countDown();
+                try { finishRead.await(); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new java.io.IOException(e); }
+                return super.readEditableText(file);
+            }
+        };
+        slowServer.start();
+        String base = "http://127.0.0.1:" + slowServer.getListeningPort();
+        String localToken = slowServer.getServiceURL().split("token=")[1];
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<Integer> first = pool.submit(() -> {
+                HttpURLConnection c = (HttpURLConnection) new URL(base + "/fileData?path=large.txt").openConnection();
+                c.setRequestProperty("Cookie", "apkeditor_session=" + localToken);
+                c.setReadTimeout(5000);
+                return status(c);
+            });
+            assertTrue(readStarted.await(3, java.util.concurrent.TimeUnit.SECONDS));
+            HttpURLConnection nav = (HttpURLConnection) new URL(base + "/filetree.htm?node=kotlin").openConnection();
+            nav.setRequestProperty("Cookie", "apkeditor_session=" + localToken);
+            nav.setReadTimeout(1200);
+            assertEquals(200, status(nav));
+            HttpURLConnection second = (HttpURLConnection) new URL(base + "/fileData?path=large.txt").openConnection();
+            second.setRequestProperty("Cookie", "apkeditor_session=" + localToken);
+            second.setReadTimeout(4000);
+            assertEquals(503, status(second));
+            finishRead.countDown();
+            assertEquals(200, first.get(3, java.util.concurrent.TimeUnit.SECONDS).intValue());
+        } finally {
+            finishRead.countDown();
+            pool.shutdownNow();
+            slowServer.stop();
+        }
+    }
+
+    @Test public void projectChangeRevokesRequestWhoseBodyIsStillArriving() throws Exception {
+        File oldFile = new File(project, "same.txt");
+        Files.write(oldFile.toPath(), "old-project".getBytes(StandardCharsets.UTF_8));
+        File nextProject = folder.newFolder("next-project");
+        File nextFile = new File(nextProject, "same.txt");
+        Files.write(nextFile.toPath(), "new-project".getBytes(StandardCharsets.UTF_8));
+        java.util.concurrent.CountDownLatch parsingStarted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch finishParsing = new java.util.concurrent.CountDownLatch(1);
+        Map<String, String> headers = new java.util.HashMap<>();
+        headers.put("host", "127.0.0.1:" + server.getListeningPort());
+        headers.put("cookie", cookie);
+        headers.put("origin", origin);
+        headers.put("x-apkeditor-csrf", token);
+        headers.put("content-type", "application/x-www-form-urlencoded");
+        headers.put("content-length", "40");
+        Map<String, String> params = new java.util.HashMap<>();
+        params.put("path", "same.txt");
+        params.put("content", "unauthorized change");
+        fi.iki.elonen.NanoHTTPD.IHTTPSession delayed = (fi.iki.elonen.NanoHTTPD.IHTTPSession)
+                java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                        new Class<?>[]{fi.iki.elonen.NanoHTTPD.IHTTPSession.class}, (proxy, method, args) -> {
+                            switch (method.getName()) {
+                                case "getUri": return "/saveFile";
+                                case "getMethod": return fi.iki.elonen.NanoHTTPD.Method.POST;
+                                case "getHeaders": return headers;
+                                case "getParms": return params;
+                                case "parseBody": parsingStarted.countDown(); finishParsing.await(); return null;
+                                default: return null;
+                            }
+                        });
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Future<fi.iki.elonen.NanoHTTPD.Response> delayedResponse = pool.submit(() -> server.serve(delayed));
+            assertTrue(parsingStarted.await(3, java.util.concurrent.TimeUnit.SECONDS));
+            java.util.concurrent.Future<?> switchProject = pool.submit(() -> server.setProjectDirectory(nextProject.getPath()));
+            switchProject.get(2, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(403, status(request("/filetree.htm", "GET", cookie)));
+            finishParsing.countDown();
+            assertEquals(403, delayedResponse.get(3, java.util.concurrent.TimeUnit.SECONDS).getStatus().getRequestStatus());
+            assertEquals("old-project", new String(Files.readAllBytes(oldFile.toPath()), StandardCharsets.UTF_8));
+            assertEquals("new-project", new String(Files.readAllBytes(nextFile.toPath()), StandardCharsets.UTF_8));
+        } finally {
+            finishParsing.countDown();
+            pool.shutdownNow();
         }
     }
 
