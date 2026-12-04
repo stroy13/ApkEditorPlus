@@ -19,3 +19,5 @@
 - [png-background-removal-mode](./png-background-removal-mode.png)
 - [png-transparency-mode](./png-transparency-mode.png)
 - [png-scale-menu](./png-scale-menu.png)
+- [png-size-input](./png-size-input.png)
+- [png-preview-background](./png-preview-background.png)
