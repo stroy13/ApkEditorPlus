@@ -9,3 +9,5 @@
 - [translation-same-language](./translation-same-language.png)
 - [search-progress](./search-progress.png)
 - [aapt-picker](./aapt-picker.png)
+- [recent-remove](./recent-remove.png)
+- [framework-download-confirm](./framework-download-confirm.png)
