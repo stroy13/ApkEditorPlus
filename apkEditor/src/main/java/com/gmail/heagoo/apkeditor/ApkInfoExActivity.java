@@ -54,8 +54,6 @@ public class ApkInfoExActivity extends ApkInfoActivity {
     private View menuItem_replace;
     private View menuItem_save;
     private View menuItem_search;
-    private View menuItem_searchCaseS;
-    private View menuItem_searchOptions;
     private View menuItem_select;
     private LinearLayout menuLayout;
 
@@ -66,45 +64,17 @@ public class ApkInfoExActivity extends ApkInfoActivity {
         initResourceMenu();
     }
 
-    public void reverseSearchOption() {
-        int id;
-        this.searchTextContent = !this.searchTextContent;
-        if (this.isDarkTheme) {
-            id = this.searchTextContent ? R.drawable.searchtxt_checked_white : R.drawable.searchtxt_unchecked_white;
-        } else {
-            id = this.searchTextContent ? R.drawable.searchtxt_checked : R.drawable.searchtxt_unchecked;
-        }
-        this.searchOptionImage.setImageResource(id);
-        refreshResourceSearchOptions();
-    }
-
-    public void reverseSearchCaseSensitive() {
-        int id;
-        this.searchResSensitive = !this.searchResSensitive;
-        if (this.isDarkTheme) {
-            id = this.searchResSensitive ? R.drawable.ic_case_sensitive_white : R.drawable.ic_case_insensitive_white;
-        } else {
-            id = this.searchResSensitive ? R.drawable.ic_case_sensitive : R.drawable.ic_case_insensitive;
-        }
-        this.searchOptionCase.setImageResource(id);
-        refreshResourceSearchOptions();
-    }
-
     private void initResourceMenu() {
         this.menuItem_home = findViewById(R.id.menu_home);
         this.menuItem_done = findViewById(R.id.menu_done);
         this.menuItem_select = findViewById(R.id.menu_select);
         this.menuItem_addFile = findViewById(R.id.menu_addfile);
         this.menuItem_addDir = findViewById(R.id.menu_addfolder);
-        this.menuItem_searchOptions = findViewById(R.id.menu_searchoptions);
-        this.menuItem_searchCaseS = findViewById(R.id.menu_caseinsensitive);
         this.menuItem_home.setOnClickListener(this.clickListener);
         this.menuItem_done.setOnClickListener(this.clickListener);
         this.menuItem_select.setOnClickListener(this.clickListener);
         this.menuItem_addFile.setOnClickListener(this.clickListener);
         this.menuItem_addDir.setOnClickListener(this.clickListener);
-        this.menuItem_searchOptions.setOnClickListener(this.clickListener);
-        this.menuItem_searchCaseS.setOnClickListener(this.clickListener);
         this.menuLayout = (LinearLayout) findViewById(R.id.res_menu_layout);
         this.menuItem_save = createMenuItem(R.drawable.ic_save, R.drawable.ic_save_white, R.string.extract);
         this.menuItem_replace = createMenuItem(R.drawable.ic_replace, R.drawable.ic_replace_white, R.string.replace);
@@ -206,14 +176,6 @@ public class ApkInfoExActivity extends ApkInfoActivity {
             }
             if (id == R.id.menu_addfolder) {
                 ApkInfoExActivity.this.createFolder(0);
-                return;
-            }
-            if (id == R.id.menu_searchoptions) {
-                ApkInfoExActivity.this.reverseSearchOption();
-                return;
-            }
-            if (id == R.id.menu_caseinsensitive) {
-                ApkInfoExActivity.this.reverseSearchCaseSensitive();
                 return;
             }
             if (id == R.drawable.ic_save) {

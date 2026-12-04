@@ -13,6 +13,7 @@ import android.preference.PreferenceCategory;
 import android.preference.PreferenceManager;
 import android.view.View;
 import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.gmail.heagoo.apkeditor.ProcessingDialog;
@@ -194,8 +195,23 @@ public class SettingActivity extends ThemedPreferenceActivity implements Prefere
             @Override public Object getItem(int position) { return labels[position]; }
             @Override public long getItemId(int position) { return position; }
             @Override public View getView(int position, View convertView, android.view.ViewGroup parent) {
-                TextView row = convertView instanceof TextView ? (TextView) convertView : new TextView(SettingActivity.this);
-                int pad = (int) (14 * getResources().getDisplayMetrics().density + 0.5f);
+                FrameLayout container;
+                TextView row;
+                if (convertView instanceof FrameLayout && ((FrameLayout) convertView).getChildCount() == 1
+                        && ((FrameLayout) convertView).getChildAt(0) instanceof TextView) {
+                    container = (FrameLayout) convertView;
+                    row = (TextView) container.getChildAt(0);
+                } else {
+                    container = new FrameLayout(SettingActivity.this);
+                    row = new TextView(SettingActivity.this);
+                    container.addView(row, new FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+                }
+                float density = getResources().getDisplayMetrics().density;
+                int horizontalGap = (int) (8 * density + 0.5f);
+                int verticalGap = (int) (3 * density + 0.5f);
+                container.setPadding(horizontalGap, verticalGap, horizontalGap, verticalGap);
+                int pad = (int) (14 * density + 0.5f);
                 row.setText(labels[position]);
                 row.setTextColor(textColor);
                 row.setTextSize(16);
@@ -203,7 +219,7 @@ public class SettingActivity extends ThemedPreferenceActivity implements Prefere
                 row.setPadding(pad, pad, pad, pad);
                 row.setMinHeight((int) (56 * getResources().getDisplayMetrics().density + 0.5f));
                 if (card.resourceId != 0) row.setBackgroundResource(card.resourceId);
-                return row;
+                return container;
             }
         };
         return new android.app.AlertDialog.Builder(this).setTitle(title).setAdapter(adapter, listener);

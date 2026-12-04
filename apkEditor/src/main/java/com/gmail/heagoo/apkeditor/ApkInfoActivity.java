@@ -1247,6 +1247,8 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         this.searchOptionImage = (ImageView) findViewById(R.id.imageview_text_check);
         this.searchOptionCase = (ImageView) findViewById(R.id.imageview_insensitive_check);
         updateSearchOption();
+        findViewById(R.id.menu_searchoptions).setOnClickListener(v -> reverseSearchOption());
+        findViewById(R.id.menu_caseinsensitive).setOnClickListener(v -> reverseSearchCaseSensitive());
         AutoCompleteTextView editView = (AutoCompleteTextView) findViewById(R.id.keyword_edit);
         this.strKeywordAdapter = new AutoCompleteAdapter(this, "string_keywords");
         editView.setAdapter(this.strKeywordAdapter);
@@ -1287,7 +1289,7 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         Toast.makeText((Context) this, R.string.lab_load_copied, 0).show();
     }
 
-    private void updateSearchOption() {
+    protected void updateSearchOption() {
         int txtId;
         int caseId;
         if (GlobalConfig.instance(this).isDarkTheme()) {
@@ -1299,6 +1301,15 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         }
         this.searchOptionImage.setImageResource(txtId);
         this.searchOptionCase.setImageResource(caseId);
+        updateSearchOptionView(findViewById(R.id.menu_caseinsensitive), this.searchResSensitive, this.searchResSensitive ? R.string.resource_case_sensitive : R.string.resource_case_insensitive);
+        updateSearchOptionView(findViewById(R.id.menu_searchoptions), this.searchTextContent, this.searchTextContent ? R.string.resource_search_contents : R.string.resource_search_filenames);
+    }
+
+    private void updateSearchOptionView(View button, boolean selected, int description) {
+        button.setActivated(selected);
+        CharSequence label = getText(description);
+        button.setContentDescription(label);
+        button.setTooltipText(label);
     }
 
     private boolean isAmazonVersion() {
@@ -1460,6 +1471,18 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
         } else if (id == R.id.translate) {
             startNewTranslation();
         }
+    }
+
+    protected void reverseSearchOption() {
+        this.searchTextContent = !this.searchTextContent;
+        updateSearchOption();
+        refreshResourceSearchOptions();
+    }
+
+    protected void reverseSearchCaseSensitive() {
+        this.searchResSensitive = !this.searchResSensitive;
+        updateSearchOption();
+        refreshResourceSearchOptions();
     }
 
     protected void refreshResourceSearchOptions() {
@@ -3514,7 +3537,7 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
             Toast.makeText(this, R.string.ai_no_source, Toast.LENGTH_LONG).show();
             return;
         }
-        configs.sort(Comparator.comparing(ResourceLocales::sortKey));
+        configs.sort(ResourceLocales.comparator(getResources().getConfiguration().getLocales().get(0)));
         String[] names = new String[configs.size()];
         int checked = -1;
         for (int i = 0; i < configs.size(); i++) {
@@ -3563,14 +3586,17 @@ public class ApkInfoActivity extends CustomizedLangActivity implements AdapterVi
 
     private String localSourceName(String qualifier) {
         if (qualifier == null || qualifier.isEmpty()) return getString(R.string.ai_default_source);
-        String name = brut.util.LanguageMapping.getLanguage(qualifier);
-        return name == null || name.isEmpty() ? qualifier : name;
+        return ResourceLocales.label(qualifier, getResources().getConfiguration().getLocales().get(0));
     }
 
     private void translateLocally(String qualifier) {
         String targetName = qualifier;
         for (int i = 0; i < PossibleLanguages.codes.length; i++) {
-            if (PossibleLanguages.codes[i].equals(qualifier)) { targetName = PossibleLanguages.languages[i]; break; }
+            if (PossibleLanguages.codes[i].equals(qualifier)) {
+                targetName = TranslationLanguageOptions.displayName(qualifier, PossibleLanguages.languages[i],
+                        getResources().getConfiguration().getLocales().get(0));
+                break;
+            }
         }
         String sourceName = useLocalTranslation && googleSourceLanguage != null
                 ? java.util.Locale.forLanguageTag(googleSourceLanguage).getDisplayName(java.util.Locale.getDefault())

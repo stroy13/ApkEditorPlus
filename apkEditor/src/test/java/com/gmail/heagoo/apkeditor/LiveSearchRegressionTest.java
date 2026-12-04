@@ -132,6 +132,51 @@ public class LiveSearchRegressionTest {
     }
 
     @Test
+    public void resourceSearchOptionsAreWiredInBaseActivityAndVisiblyReflectTheState() throws Exception {
+        String base = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/ApkInfoActivity.java");
+        String extended = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/ApkInfoExActivity.java");
+        assertTrue(base.contains("findViewById(R.id.menu_searchoptions).setOnClickListener(v -> reverseSearchOption())"));
+        assertTrue(base.contains("findViewById(R.id.menu_caseinsensitive).setOnClickListener(v -> reverseSearchCaseSensitive())"));
+        assertTrue(base.contains("this.searchTextContent = !this.searchTextContent"));
+        assertTrue(base.contains("this.searchResSensitive = !this.searchResSensitive"));
+        assertTrue(base.contains("this.searchResSensitive ? R.drawable.ic_case_sensitive : R.drawable.ic_case_insensitive"));
+        assertTrue(base.contains("this.searchResSensitive ? R.drawable.ic_case_sensitive_white : R.drawable.ic_case_insensitive_white"));
+        assertTrue(base.contains("this.searchTextContent ? R.drawable.searchtxt_checked : R.drawable.searchtxt_unchecked"));
+        assertTrue(base.contains("this.searchTextContent ? R.drawable.searchtxt_checked_white : R.drawable.searchtxt_unchecked_white"));
+        assertTrue(base.contains("boolean bSearchFilename = !this.searchTextContent"));
+        assertTrue(base.contains("this.searchResSensitive, saveHistory"));
+        for (String dialog : new String[]{"SearchTextDialog.java", "SearchFilenameDialog.java"}) {
+            String impl = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/" + dialog);
+            assertTrue(impl.contains("new ResourceSearchMatcher(keyword,"));
+            assertTrue(impl.contains("this.matcher.matches("));
+        }
+        assertTrue(base.contains("startResourceSearch(keyword, false)"));
+        assertTrue(base.contains("updateSearchOption();"));
+        assertTrue(base.contains("button.setActivated(selected)"));
+        assertTrue(base.contains("button.setContentDescription(label)"));
+        assertTrue(base.contains("button.setTooltipText(label)"));
+        assertFalse(base.contains("setImageTintList("));
+        assertTrue(base.contains("R.string.resource_search_contents"));
+        assertTrue(base.contains("R.string.resource_search_filenames"));
+        assertTrue(base.contains("R.string.resource_case_sensitive"));
+        assertTrue(base.contains("R.string.resource_case_insensitive"));
+        assertFalse(extended.contains("menuItem_searchOptions.setOnClickListener"));
+        assertFalse(extended.contains("menuItem_searchCaseS.setOnClickListener"));
+        for (String module : new String[]{"apkEditor", "apkEditorPlus"}) {
+            for (String layout : new String[]{"layout/activity_apkinfo.xml", "layout/activity_apkinfo_copy.xml", "layout-land/activity_apkinfo.xml"}) {
+                String xml = source(module + "/src/main/res/" + layout);
+                assertFalse(xml, xml.contains("@drawable/resource_search_toggle"));
+                for (String id : new String[]{"menu_caseinsensitive", "menu_searchoptions"}) {
+                    int buttonStart = xml.indexOf("id/" + id + "\"");
+                    assertTrue(xml, buttonStart >= 0);
+                    int buttonEnd = xml.indexOf(">", buttonStart);
+                    assertTrue(xml, xml.substring(buttonStart, buttonEnd).contains("@android:color/transparent"));
+                }
+            }
+        }
+    }
+
+    @Test
     public void searchEntryAndNextMatchRemainAccessible() throws Exception {
         for (String path : new String[]{
                 "_AndroidEditor/src/main/java/com/gmail/heagoo/neweditor/EditorActivity.java",
@@ -150,8 +195,7 @@ public class LiveSearchRegressionTest {
         String fileList = source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/FileListActivity.java");
         assertTrue(fileList.contains("search.setOnEditorActionListener"));
         assertTrue(fileList.contains("startRecursiveSearch()"));
-        assertTrue(source("apkEditor/src/main/java/com/gmail/heagoo/apkeditor/ApkInfoExActivity.java")
-                .contains("refreshResourceSearchOptions()"));
+        assertTrue(apkInfo.contains("refreshResourceSearchOptions()"));
     }
 
 }

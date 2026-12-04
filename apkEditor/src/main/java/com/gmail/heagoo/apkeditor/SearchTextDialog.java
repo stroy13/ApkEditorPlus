@@ -367,10 +367,8 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
 
     private class AsyncFolderSearchTask extends AsyncTask<Object, Void, List<String>> {
         private String baseFolder;
-        private boolean caseSensitive;
         private List<String> filenameList;
-        private String keyword;
-        private String lcKeyword;
+        private ResourceSearchMatcher matcher;
         private int generation;
         private ArrayList<String> matches = new ArrayList<>();
 
@@ -378,9 +376,7 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
                 boolean caseSensitive, int generation) {
             this.baseFolder = folderPath;
             this.filenameList = filenameList;
-            this.keyword = keyword;
-            this.lcKeyword = keyword.toLowerCase();
-            this.caseSensitive = caseSensitive;
+            this.matcher = new ResourceSearchMatcher(keyword, caseSensitive);
             this.generation = generation;
         }
 
@@ -391,7 +387,7 @@ public class SearchTextDialog extends Dialog implements ExpandableListView.OnGro
         private boolean fileContainsKeyword(File file) {
             try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(file)))) {
                 for (String line = br.readLine(); line != null && !isCancelled(); line = br.readLine()) {
-                    if (this.caseSensitive ? line.contains(this.keyword) : line.toLowerCase().contains(this.lcKeyword)) {
+                    if (this.matcher.matches(line)) {
                         return true;
                     }
                 }

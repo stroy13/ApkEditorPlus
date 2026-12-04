@@ -298,7 +298,7 @@
     <string name="cannot_load_project_info">Невозможно загрузить информацию по проекту.</string>
     <string name="cannot_rename_decode_folder">Невозможно переименовать папку для декодирования.</string>
     <string name="cannot_save_project">Невозможно сохранить проект в файл.</string>
-    <string name="case_insensitive">С учётом регистра</string>
+    <string name="case_insensitive">Без учёта регистра</string>
     <string name="copy_string_name">Копировать строковое имя</string>
     <string name="decode_dir">Папка декодирования</string>
     <string name="decode_dir_summary_may_change">Не задана. Будет использоваться внутренне хранилище по умолчанию.</string>
@@ -638,4 +638,8 @@ APK Editor предназначен для пользователей Android, �
     <string name="project_external_decoded_preserved">Папка декомпиляции вне проекта сохранена из соображений безопасности.</string>
     <string name="error_big_editor_file_too_big">Файл превышает ограничение редактора больших файлов: 32 МиБ.</string>
     <string name="error_big_editor_not_enough_memory">Недостаточно памяти для открытия файла.</string>
+    <string name="resource_case_sensitive">Регистр учитывается</string>
+    <string name="resource_case_insensitive">Регистр не учитывается</string>
+    <string name="resource_search_contents">Поиск в содержимом файлов</string>
+    <string name="resource_search_filenames">Поиск по именам файлов</string>
 </resources>

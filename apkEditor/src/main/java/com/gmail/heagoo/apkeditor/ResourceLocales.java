@@ -1,6 +1,8 @@
 package com.gmail.heagoo.apkeditor;
 
 import java.util.Locale;
+import java.util.Comparator;
+import java.text.Collator;
 
 /** Human-readable names for Android string-resource qualifiers such as {@code -af} or {@code -zh-rCN}. */
 public final class ResourceLocales {
@@ -14,19 +16,25 @@ public final class ResourceLocales {
     }
 
     public static String label(String qualifier) {
-        if (qualifier == null || qualifier.isEmpty()) {
-            return "По умолчанию";
-        }
+        if (qualifier == null || qualifier.isEmpty()) return "По умолчанию";
+        if (languageTag(qualifier).isEmpty()) return "Конфигурация " + qualifier;
+        return label(qualifier, DISPLAY_LOCALE);
+    }
+
+    /** Display a resource locale in the interface language; default resources need a separate label. */
+    public static String label(String qualifier, Locale displayLocale) {
+        if (displayLocale == null) displayLocale = Locale.getDefault();
+        if (qualifier == null || qualifier.isEmpty()) return "";
         String tag = languageTag(qualifier);
         if (tag.isEmpty()) {
-            return "Конфигурация " + qualifier;
+            return qualifier;
         }
         Locale locale = Locale.forLanguageTag(tag);
-        String name = locale.getDisplayName(DISPLAY_LOCALE);
+        String name = locale.getDisplayName(displayLocale);
         if (name == null || name.isEmpty() || name.equalsIgnoreCase(tag)) {
             name = tag;
         } else {
-            name = name.substring(0, 1).toUpperCase(DISPLAY_LOCALE) + name.substring(1);
+            name = name.substring(0, 1).toUpperCase(displayLocale) + name.substring(1);
         }
         return name + " (" + qualifier + ")";
     }
@@ -40,6 +48,18 @@ public final class ResourceLocales {
             return "";
         }
         return label(qualifier).toLowerCase(Locale.ROOT) + "\u0000" + qualifier;
+    }
+
+    /** Sort default resources first, then displayed names using the interface locale. */
+    public static Comparator<String> comparator(Locale displayLocale) {
+        final Locale locale = displayLocale == null ? Locale.getDefault() : displayLocale;
+        final Collator collator = Collator.getInstance(locale);
+        return (left, right) -> {
+            if (left == null || left.isEmpty()) return right == null || right.isEmpty() ? 0 : -1;
+            if (right == null || right.isEmpty()) return 1;
+            int compared = collator.compare(label(left, locale), label(right, locale));
+            return compared != 0 ? compared : left.compareTo(right);
+        };
     }
 
     private static String languageTag(String qualifier) {

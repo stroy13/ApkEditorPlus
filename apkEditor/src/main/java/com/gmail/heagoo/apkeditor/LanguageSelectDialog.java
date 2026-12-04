@@ -16,6 +16,7 @@ import brut.util.LanguageMapping;
 import com.gmail.heagoo.apkeditor.base.R;
 import java.lang.ref.WeakReference;
 import java.util.Locale;
+import java.util.List;
 
 public class LanguageSelectDialog extends Dialog implements View.OnClickListener {
     private WeakReference<ApkInfoActivity> activityRef;
@@ -71,13 +72,23 @@ public class LanguageSelectDialog extends Dialog implements View.OnClickListener
             this.languages = new String[size];
             LanguageMapping.getLanguages(this.codes, this.languages);
         }
+        Locale locale = getContext().getResources().getConfiguration().getLocales().get(0);
+        String preferredCode = TranslationLanguageOptions.preferredCode(this.codes, locale);
+        if (this.isAutoTranslate) {
+            List<TranslationLanguageOptions.Option> options =
+                    TranslationLanguageOptions.sorted(this.codes, this.languages, locale);
+            this.codes = new String[options.size()];
+            this.languages = new String[options.size()];
+            for (int i = 0; i < options.size(); i++) {
+                this.codes[i] = options.get(i).code;
+                this.languages[i] = options.get(i).name;
+            }
+        }
         Spinner spinner = (Spinner) findViewById(R.id.language_spinner);
         ArrayAdapter<String> adapter = new ArrayAdapter<>((Context) this.activityRef.get(), R.layout.language_spinner_item, this.languages);
         adapter.setDropDownViewResource(R.layout.language_spinner_dropdown_item);
         spinner.setAdapter((SpinnerAdapter) adapter);
-        Locale locale = Locale.getDefault();
-        String code = "-" + locale.getLanguage();
-        int selected = getCodeIndex(code);
+        int selected = preferredCode == null ? -1 : getCodeIndex(preferredCode);
         if (selected != -1) {
             spinner.setSelection(selected);
         }
@@ -95,10 +106,7 @@ public class LanguageSelectDialog extends Dialog implements View.OnClickListener
 
     private int getCodeIndex(String code) {
         for (int i = 0; i < this.codes.length; i++) {
-            if (this.codes[i].startsWith(code)) {
-                int idx = i;
-                return idx;
-            }
+            if (this.codes[i].equals(code)) return i;
         }
         return -1;
     }
