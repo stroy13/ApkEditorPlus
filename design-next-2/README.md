@@ -17,3 +17,5 @@
 - [mycp-third-party-confirm](./mycp-third-party-confirm.png)
 - [png-resize-mode](./png-resize-mode.png)
 - [png-background-removal-mode](./png-background-removal-mode.png)
+- [png-transparency-mode](./png-transparency-mode.png)
+- [png-scale-menu](./png-scale-menu.png)
