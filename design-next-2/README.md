@@ -13,3 +13,5 @@
 - [framework-download-confirm](./framework-download-confirm.png)
 - [framework-picker](./framework-picker.png)
 - [copy-tool-picker](./copy-tool-picker.png)
+- [tool-sources](./tool-sources.png)
+- [mycp-third-party-confirm](./mycp-third-party-confirm.png)
