@@ -5,3 +5,4 @@
 - [import-model](./import-model.png)
 - [local-translation-review-edit](./local-translation-review-edit.png)
 - [permission-notifications](./permission-notifications.png)
+- [resource-comparison-choose](./resource-comparison-choose.png)
