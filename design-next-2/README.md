@@ -11,3 +11,5 @@
 - [aapt-picker](./aapt-picker.png)
 - [recent-remove](./recent-remove.png)
 - [framework-download-confirm](./framework-download-confirm.png)
+- [framework-picker](./framework-picker.png)
+- [copy-tool-picker](./copy-tool-picker.png)
