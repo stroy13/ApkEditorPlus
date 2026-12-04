@@ -1,0 +1,35 @@
+# Концепции интерфейса — продолжение
+
+Это выбранные визуальные эскизы, а не реализованные экраны. Кнопки, подписи и состояния перед реализацией следует сверить с исходниками; существующие функции необходимо сохранить.
+
+Предыдущая подборка: [design](../design/README.md).
+
+- [add-file](./add-file.png)
+- [add-key-value](./add-key-value.png)
+- [add-translation-key](./add-translation-key.png)
+- [app-order](./app-order.png)
+- [backup-permission-error](./backup-permission-error.png)
+- [big-file-editor](./big-file-editor.png)
+- [clean-garbage](./clean-garbage.png)
+- [editor-lines-operation](./editor-lines-operation.png)
+- [file-too-large](./file-too-large.png)
+- [filename-search-results](./filename-search-results.png)
+- [handled-error-log](./handled-error-log.png)
+- [icon-picker](./icon-picker.png)
+- [license-dialog](./license-dialog.png)
+- [line-jump](./line-jump.png)
+- [mlkit-source](./mlkit-source.png)
+- [no-results-files](./no-results-files.png)
+- [patch-dialog](./patch-dialog.png)
+- [rebuild-details](./rebuild-details.png)
+- [replacement-confirm](./replacement-confirm.png)
+- [restore-checkpoint-files](./restore-checkpoint-files.png)
+- [sd-card-storage](./sd-card-storage.png)
+- [signature-report](./signature-report.png)
+- [signing-key](./signing-key.png)
+- [smali-examples](./smali-examples.png)
+- [sqlite-record](./sqlite-record.png)
+- [string-context-menu](./string-context-menu.png)
+- [string-search-empty](./string-search-empty.png)
+- [web-diagnostics](./web-diagnostics.png)
+- [web-login](./web-login.png)
