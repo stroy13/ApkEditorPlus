@@ -15,3 +15,5 @@
 - [copy-tool-picker](./copy-tool-picker.png)
 - [tool-sources](./tool-sources.png)
 - [mycp-third-party-confirm](./mycp-third-party-confirm.png)
+- [png-resize-mode](./png-resize-mode.png)
+- [png-background-removal-mode](./png-background-removal-mode.png)
